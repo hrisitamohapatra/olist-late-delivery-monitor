@@ -189,6 +189,66 @@ accurate description and the one that will be used.
 
 ---
 
+## 10. Stage 2 build decisions
+
+Recorded when the data was first joined. Each is a judgement call, not a fact.
+
+### Aggregating items to one row per order
+
+An order can contain several item lines, so anything item-level must be
+collapsed. How it is collapsed is a modelling choice:
+
+| Field | Rule | Reasoning |
+|---|---|---|
+| `price_total`, `freight_total` | sum | what the customer actually paid |
+| `product_weight_g`, `product_volume_cm3` | sum | the whole consignment's bulk has to be moved |
+| dimensions (L/H/W) | **max** | three small boxes do not make one tall box; the largest single item constrains handling |
+| `n_items` | count of lines | |
+| `n_sellers` | distinct sellers | more sellers means more independent shipments, each able to be the slow one |
+| `product_category` | from the **highest-priced** item | the order's headline product; averaging categories is meaningless and encoding every category present would explode the feature count |
+| `shipping_limit_gap_days` | from the **earliest** limit | the tightest deadline is the one that binds |
+
+The seller attributes (state, zip prefix, and therefore distance) come from
+the same highest-priced item. For the 1.3% of orders with more than one
+seller this describes the main shipment rather than all of them - a known
+simplification, recorded here rather than buried.
+
+### Defining "late" at day granularity
+
+`order_estimated_delivery_date` is a date at midnight; the delivery
+timestamp has a real time of day. Comparing them directly would mark a
+delivery at 14:00 on the promised day as late. The comparison is therefore
+made on the calendar date, which is also how a customer reads the promise.
+Arriving on the promised day counts as on time.
+
+### Missing values are kept, not imputed
+
+LightGBM handles missing values natively, learning which side of a split an
+absent value belongs on. Imputing a median distance for the 0.49% of orders
+whose zip prefix is absent from the geolocation table would invent
+information; dropping those orders would bias the dataset towards
+well-mapped cities. So they stay, missing. The same applies to the 1.38% with
+no product category.
+
+### Distance is an estimate, and only ever prefix-to-prefix
+
+Olist records a 5-digit zip prefix, never an address. Distance is the
+haversine distance between the **median** coordinate of each prefix in the
+geolocation table, after discarding points outside Brazil's bounding box.
+Median rather than mean because the table contains clearly erroneous
+coordinates. The resulting figure is good to a few km at best, which is
+ample for a feature and useless for anything else.
+
+### What was *not* cleaned
+
+Extreme values were left in place after being counted. A 1,052-day
+shipping-limit gap and a 184 kg product look like data-entry errors, but they
+are a handful of rows, trees are insensitive to monotone outliers, and
+inventing a cleaning rule to remove rows that happen to be hard is a good way
+to flatter a model. They are reported in `docs/data_quality.md` instead.
+
+---
+
 ## Revisions
 
 Each later change to a decision above is appended here with its reason. None
