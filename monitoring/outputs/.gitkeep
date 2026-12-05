@@ -1,0 +1,3 @@
+# Stage 5 writes aggregate-only JSON here: metrics, PSI values, monthly
+# summaries. Small enough to commit. Never any order_id, customer_id,
+# seller_id or zip-level record.

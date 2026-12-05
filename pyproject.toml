@@ -1,0 +1,9 @@
+[tool.pytest.ini_options]
+# pythonpath lets tests do `from src.config import ...` without installing the
+# project as a package. testpaths keeps `pytest` from wandering into .venv.
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = [
+    "needs_real_data: test requires the Olist CSVs in data/raw/ and is skipped in CI",
+]

@@ -1,0 +1,34 @@
+# Data is never committed: the Olist dataset is CC BY-NC-SA 4.0 and must not be
+# redistributed in this repo. Download it yourself into data/raw/.
+data/
+
+# Secrets
+.env
+
+# Local Python environment
+.venv/
+
+# Node
+node_modules/
+
+# MLflow local tracking store
+mlruns/
+
+# Claude Code local session files
+.claude/
+
+# Python bytecode
+__pycache__/
+
+# Frontend production build output
+dist/
+
+# Extras: local noise that should never reach the repo
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+.DS_Store
+Thumbs.db
+*.egg-info/
+coverage.xml
+.coverage

@@ -1,0 +1,29 @@
+# Direct dependencies, pinned to the exact versions actually installed and
+# tested on 2026-12-05 with Python 3.13.17. Transitive dependencies are left
+# to pip; requirements-lock.txt holds the full resolved set if you need to
+# reproduce this environment exactly.
+#
+# Install into a project-local virtual environment only:
+#   .venv\Scripts\python.exe -m pip install -r requirements.txt
+
+# --- data handling ---
+pandas==3.1.2          # join the nine Olist tables into one row per order
+numpy==2.5.5           # array maths; underpins everything below
+
+# --- modelling ---
+scikit-learn==1.9.1    # logistic-regression baseline, PR-AUC, calibration
+lightgbm==4.7.0        # main model: gradient-boosted trees, class weighted
+shap==0.54.1           # per-prediction feature attributions ("top reasons")
+scipy==1.18.1          # KS drift test, bootstrap resampling
+
+# --- experiment tracking ---
+mlflow==3.18.0         # local file-store tracking in mlruns/
+
+# --- serving ---
+fastapi==0.165.1       # the prediction API
+uvicorn==0.55.0        # ASGI server, bound to 127.0.0.1
+pydantic==2.14.4       # request validation and clear field-level errors
+
+# --- testing ---
+httpx==0.29.0          # required by FastAPI's TestClient
+pytest==9.2.0          # test runner, used locally and in CI

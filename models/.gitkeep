@@ -1,0 +1,2 @@
+# Stage 3 saves a small model artifact here, kept under 10 MB so it can be
+# committed and used by the API container job in CI.

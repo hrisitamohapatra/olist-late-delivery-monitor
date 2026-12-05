@@ -1,0 +1,53 @@
+name: CI
+
+# Runs on every push and pull request so the repo gives feedback from the
+# first push. Stage 7 adds a frontend job and an API container job; for now
+# this is the Python job only, and it needs no Olist data because every test
+# runs on synthetic fixtures.
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python-tests:
+    name: Python tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Run tests
+        run: python -m pytest -v
+
+      - name: Check no Olist data was committed
+        # The dataset is CC BY-NC-SA 4.0 and must not be redistributed here.
+        # Fails the build if a raw CSV or a 32-character hex ID slips in.
+        run: |
+          if find . -path ./.git -prune -o -name 'olist_*_dataset.csv' -print | grep -q .; then
+            echo "A raw Olist CSV is committed. Remove it: data/ must stay gitignored."
+            exit 1
+          fi
+          echo "No raw Olist CSV found."
