@@ -1,9 +1,21 @@
 name: CI
 
-# Runs on every push and pull request so the repo gives feedback from the
-# first push. Stage 7 adds a frontend job and an API container job; for now
-# this is the Python job only, and it needs no Olist data because every test
-# runs on synthetic fixtures.
+# Three jobs, run on every push and pull request.
+#
+#   python-tests  the model, feature and monitoring suites, plus the licence
+#                 guard. Needs no Olist data: every test runs on synthetic
+#                 fixtures.
+#   frontend      typecheck, lint, unit tests and a production build of the
+#                 dashboard, on both the minimum Node version the project
+#                 claims to support and the one it was developed on.
+#   container     builds the API image, runs it, and asks it whether the
+#                 model actually loaded.
+#
+# The container job is not decoration. Docker is not installed on the machine
+# where this project is written, so this workflow is the only place the image
+# is ever built - and a Dockerfile that has never been built is a guess. It
+# runs the container and health-checks it for the same reason: a build that
+# succeeds proves the layers assemble, not that the application starts.
 
 on:
   push:
@@ -51,3 +63,121 @@ jobs:
             exit 1
           fi
           echo "No raw Olist CSV found."
+
+  frontend:
+    name: Dashboard (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    strategy:
+      fail-fast: false
+      # Two versions on purpose. 22.12 is the minimum declared in
+      # frontend/package.json's `engines` field, and an untested minimum is
+      # just a claim; 26 is what the project was actually developed on. A
+      # failure on 22 alone means the engines field is wrong, which is useful
+      # to learn from CI rather than from someone else's install.
+      matrix:
+        node: ["22.12", "26"]
+
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node ${{ matrix.node }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install exactly what the lockfile says
+        # `npm ci` rather than `npm install`: it fails if package.json and
+        # package-lock.json disagree, and it never silently updates a pin.
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Production build
+        run: npm run build
+
+  container:
+    name: API container
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Build the image
+        run: docker build -t olist-late-delivery-api:ci .
+
+      - name: Report the image size
+        # Printed rather than asserted. A threshold here would fail the build
+        # the first time scikit-learn gains a dependency, which says nothing
+        # about whether this project is correct.
+        run: docker image ls olist-late-delivery-api:ci
+
+      - name: Start the container
+        # Published on the runner's loopback only, matching how the README
+        # tells you to run it locally.
+        run: |
+          docker run -d --name api -p 127.0.0.1:8000:8000 olist-late-delivery-api:ci
+          echo "Waiting for the API to answer..."
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8000/health > /dev/null 2>&1; then
+              echo "Answered after ${i}s."
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "The API never answered. Container logs:"
+          docker logs api
+          exit 1
+
+      - name: Check the model actually loaded
+        # The point of the whole job. A container that listens but could not
+        # unpickle the artifact - the exact failure a missing libgomp1 would
+        # cause - passes a TCP check and fails this one.
+        run: |
+          body=$(curl -fsS http://127.0.0.1:8000/health)
+          echo "$body"
+          echo "$body" | grep -q '"model_loaded":true' || {
+            echo "The API is up but the model did not load."
+            docker logs api
+            exit 1
+          }
+
+      - name: Score an order through the container
+        # End to end: validation, the pipeline, the calibrator and the SHAP
+        # explanation, all inside the image. Uses the example from the
+        # OpenAPI schema, which is an invented order and not a dataset row.
+        run: |
+          body=$(curl -fsS -X POST http://127.0.0.1:8000/predict \
+            -H 'Content-Type: application/json' \
+            --data-binary @.github/fixtures/example_order.json)
+          echo "$body"
+          echo "$body" | grep -q '"late_probability"' || {
+            echo "The container did not return a probability."
+            docker logs api
+            exit 1
+          }
+
+      - name: Container logs
+        if: always()
+        run: docker logs api || true
+
+      - name: Stop the container
+        if: always()
+        run: docker rm -f api || true

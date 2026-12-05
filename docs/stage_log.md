@@ -516,3 +516,58 @@ replaced it (mean lift 1.956 against 1.877, better on 4 of 5 folds) is what
 actually carried the signal.
 
 ---
+
+## Stage 7 - CI and container (2026-12-05)
+
+### What was added
+
+* `Dockerfile` - two-stage build of the API image, `python:3.13.17-slim`,
+  non-root user, `libgomp1` for LightGBM, HEALTHCHECK against `/health`
+* `.dockerignore` - excludes `data/` above all, plus environments, the
+  frontend, tests and docs
+* `requirements-api.txt` - the serving subset of `requirements.txt`, ten
+  packages instead of fourteen, with mlflow, shap, pytest and httpx dropped
+* `.github/fixtures/example_order.json` - the synthetic order CI posts at the
+  running container
+* `.github/workflows/ci.yml` - rewritten from one job to three
+* `tests/test_api.py` - `TestCiFixture`, four tests
+
+### Test results (real run)
+
+* `pytest -q` - **381 passed, 2 warnings, 10.69s** (377 before; the four new
+  ones are `TestCiFixture`)
+* the CI fixture was posted at the real app through `TestClient` before CI
+  was written to depend on it: **HTTP 200, late_probability 0.287092**,
+  identical to the figure the dashboard showed in Stage 6
+* `.github/workflows/ci.yml` parses as YAML; jobs resolve to `python-tests`,
+  `frontend` (matrix 22.12 and 26) and `container`
+* `npm ci --dry-run` - lockfile and package.json agree, "up to date in 1s"
+* the four npm scripts CI calls all exist, and `npm test` is `vitest run`,
+  not the watcher
+
+### What is NOT verified, and cannot be here
+
+**The image has never been built.** Docker is not installed on this machine
+and the rules forbid installing it, so the Dockerfile, the base image pin,
+the apt install and the healthcheck are all unproven until the first push.
+The most likely failure is the one the job was shaped around: a missing
+system library that only appears on Linux.
+
+Everything that could be checked without Docker was: the import graph of
+`app/` and `src/` reaches only the ten packages in `requirements-api.txt`
+(pandas, numpy, scipy, scikit-learn, joblib, lightgbm, fastapi, uvicorn,
+pydantic and the standard library), the paths the Dockerfile copies match
+what `src/config.py` computes from `PROJECT_ROOT`, and the model plus the
+three monitoring JSON files total 161 KB, so the image is self-contained
+with no volume and no download at startup.
+
+### Two deprecation warnings, left alone
+
+`pytest` reports two, both from inside FastAPI's own dependencies:
+`opentelemetry._logs` is deprecated, and Starlette's TestClient wants
+`httpx2`. Neither comes from this project's code and neither fails anything.
+Fixing the second would mean changing a pinned dependency, which needs
+approval and gains nothing today - recorded here so it is a known quantity
+rather than a surprise later.
+
+---

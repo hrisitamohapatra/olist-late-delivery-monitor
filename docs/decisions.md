@@ -873,6 +873,102 @@ untouched.
 
 ---
 
+## 16. Stage 7: CI and the container
+
+### The image has never been built on the machine that wrote it
+
+Docker is not installed on this computer and the project rules forbid
+installing it. So the Dockerfile was written without ever being run, which
+is a guess until something proves otherwise, and GitHub Actions is that
+something: the `container` job builds the image on every push.
+
+This is the reason the job does not stop at `docker build`. A build that
+succeeds proves the layers assemble; it says nothing about whether the
+application starts. The job therefore runs the container, waits for
+`/health`, and then asserts two specific things:
+
+* `"model_loaded":true` - a process that is listening but could not unpickle
+  the artifact passes a TCP check and fails this one.
+* a real `POST /predict` returns a probability - which exercises validation,
+  the pipeline, the Platt calibrator and the SHAP explanation inside the
+  image.
+
+If the README is going to say "containerized", this is what has to be true
+for that word to mean anything. The README may not say "deployed", because
+it is not.
+
+### libgomp1, the one difference Windows hid
+
+`src/model.py` imports LightGBM at module level, and the API imports
+`src/model.py`. LightGBM's Linux wheel links against the GNU OpenMP runtime
+and does not vendor it, so on `python:3.13-slim` the import fails with an
+`OSError` about `libgomp.so.1`. The Windows wheel bundles its own runtime,
+so nothing in local development could ever have revealed this.
+
+The container installs `libgomp1` from apt in the runtime stage. Put it in
+the builder stage instead and it would be discarded with that stage.
+
+### LightGBM stays in the runtime image, although the model is linear
+
+The shipped artifact is a logistic regression, so no normal request touches
+LightGBM, and dropping it would cut the image substantially. It stays for a
+reason that outlives this particular artifact: **joblib cannot unpickle a
+LightGBM pipeline unless the library is installed.** Stage 3 chose the linear
+model by a margin of 0.08 in mean lift, and the whole point of Stage 5's
+monitoring is that a future batch may say "retrain". If that retrain picks
+the boosted model, the same image must still be able to load the result.
+
+What was dropped instead, into a separate `requirements-api.txt`: mlflow
+(experiment tracking is a development concern and the largest dependency in
+the project), shap (the API computes exact SHAP for a linear model by hand,
+so the library is never imported at serving time), and pytest and httpx
+(tests run against the source tree, not the image).
+
+### `--host 0.0.0.0` in the container is not a broken promise
+
+The project rule is that servers bind to localhost. Inside a container that
+rule would be self-defeating: a container has its own network namespace, so
+`127.0.0.1` means "reachable only from inside this container" and a published
+port would reach nothing.
+
+The promise is kept one level out, at the publish flag. CI runs
+`docker run -p 127.0.0.1:8000:8000`, and the README will say the same. The
+container listens on all of its own interfaces; the host exposes it on
+loopback only.
+
+### Two Node versions, because an untested minimum is a claim
+
+`frontend/package.json` declares `engines.node >= 22.12.0`. Nothing had ever
+verified that - the dashboard was developed and tested only on Node 26. The
+frontend job runs the full typecheck, lint, test and build on both 22.12 and
+the 26 it was written on. A failure on 22.12 alone would mean the engines
+field is wrong, which is better learned from CI than from someone else's
+failed install.
+
+### A test for a fixture that lives outside the test tree
+
+The container job posts `.github/fixtures/example_order.json` at the running
+image. That file sits far from the schema it has to satisfy, so a change to
+`PredictRequest` would leave it quietly broken until a push, and the failure
+would surface in a container job rather than beside the change that caused
+it. `TestCiFixture` asserts the fixture parses, equals the OpenAPI example,
+is accepted by the API, and carries no identifier field.
+
+That last assertion matters for the licence as much as for correctness: the
+rules require CI fixtures to be synthetic. This order is invented - round
+figures chosen by hand, a 1.8 kg item at 40x20x30 cm - and `app/schemas.py`
+now says so at the point of definition, because the same order appears in the
+dashboard's pre-filled form and therefore in the committed screenshots.
+
+### Image size is reported, not asserted
+
+The job prints `docker image ls` and moves on. A size threshold would fail
+the build the first time scikit-learn gains a transitive dependency, which
+says nothing about whether this project is correct. The number is worth
+seeing; it is not worth gating on.
+
+---
+
 ## Revisions
 
 | Date | Stage | Decision changed | Why |
@@ -891,5 +987,8 @@ untouched.
 
 | 2026-12-05 | 6 | TypeScript pinned to 6.0.3 rather than the current 7.0.2 | typescript-eslint 8.74.0 caps at `<6.1.0` and ESLint cannot parse TypeScript without it. Type-aware linting was judged worth more than a major version. |
 | 2026-12-05 | 6 | Validation baselines shown to five decimals | At four, a genuine 0.00003 tie between LightGBM and logistic regression looked like a rendering fault. |
+
+| 2026-12-05 | 7 | Container binds 0.0.0.0 rather than 127.0.0.1 | Inside a container's network namespace, binding loopback makes a published port unreachable. The localhost promise moved to the `docker run -p 127.0.0.1:8000:8000` flag. |
+| 2026-12-05 | 7 | LightGBM kept in the runtime image despite a linear shipped model | joblib cannot unpickle a LightGBM pipeline without the library, and Stage 5's monitoring exists to trigger retrains that might select it. |
 
 Each later change to a decision above is appended here with its reason.

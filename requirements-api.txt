@@ -1,0 +1,37 @@
+# Runtime dependencies for the API container only.
+#
+# This is a deliberate subset of requirements.txt, not a second copy of it.
+# The container serves predictions; it does not train, track experiments or
+# run the test suite, so mlflow, pytest and httpx have no business in the
+# image. Every version here is identical to the pin in requirements.txt - if
+# you change one, change both, and the container stops matching what was
+# tested.
+#
+# Not here, and why:
+#   mlflow   - experiment tracking is a development concern, and it is the
+#              single largest dependency in the project.
+#   shap     - the API computes exact SHAP for the linear model by hand
+#              (coefficient times distance from the mean), so the library is
+#              never imported at serving time.
+#   pytest,
+#   httpx    - tests run in CI against the source tree, not in the image.
+#
+# Here although it may look unnecessary:
+#   lightgbm - the shipped artifact is a logistic regression, so nothing in a
+#              normal request touches LightGBM. But src/model.py imports it at
+#              module level, and more importantly joblib cannot unpickle a
+#              LightGBM pipeline without the library installed. If a future
+#              retrain picks the boosted model, the same image must still be
+#              able to load the artifact. It also needs libgomp1 from apt -
+#              see the Dockerfile.
+
+fastapi==0.165.1
+uvicorn==0.55.0
+pydantic==2.14.4
+
+pandas==3.1.2
+numpy==2.5.5
+scipy==1.18.1
+scikit-learn==1.9.1
+joblib==1.6.0
+lightgbm==4.7.0

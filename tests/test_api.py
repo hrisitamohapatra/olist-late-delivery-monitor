@@ -539,3 +539,59 @@ class TestRoutingAndCors:
         body = client.get("/openapi.json").json()
         assert "/predict" in body["paths"]
         assert "/monitoring/drift" in body["paths"]
+
+
+# ---------------------------------------------------------------------------
+# The fixture CI posts at the running container
+# ---------------------------------------------------------------------------
+
+
+CI_FIXTURE_PATH = Path(__file__).resolve().parents[1] / ".github" / "fixtures" / "example_order.json"
+
+
+class TestCiFixture:
+    """The order CI sends to the container must stay valid.
+
+    This file lives under `.github/`, far from the schema it has to satisfy.
+    Without these tests a change to `PredictRequest` would leave it quietly
+    broken until a push, and the failure would appear in a container job
+    rather than next to the change that caused it.
+    """
+
+    def test_the_fixture_exists_and_is_json(self) -> None:
+        assert CI_FIXTURE_PATH.is_file(), f"missing: {CI_FIXTURE_PATH}"
+        json.loads(CI_FIXTURE_PATH.read_text(encoding="utf-8"))
+
+    def test_the_fixture_matches_the_documented_example(self) -> None:
+        """Four copies of this order exist - the OpenAPI example, the
+        dashboard's pre-filled form, VALID_ORDER above and this fixture.
+        Tying the fixture to the schema's own example keeps the two that
+        Python can see from drifting apart."""
+        from app.schemas import PredictRequest
+
+        example = PredictRequest.model_config["json_schema_extra"]["examples"][0]
+        fixture = json.loads(CI_FIXTURE_PATH.read_text(encoding="utf-8"))
+
+        assert fixture == example
+
+    @needs_model
+    def test_the_api_accepts_the_fixture(self, client: TestClient) -> None:
+        fixture = json.loads(CI_FIXTURE_PATH.read_text(encoding="utf-8"))
+
+        response = client.post("/predict", json=fixture)
+
+        assert response.status_code == 200, response.text
+        assert 0.0 <= response.json()["late_probability"] <= 1.0
+
+    def test_the_fixture_carries_no_identifier(self) -> None:
+        """A synthetic order, as the licence requires of every CI fixture.
+        There is no field here that could hold an Olist identifier, and the
+        request schema forbids extra fields, so one could not be added by
+        accident."""
+        fixture = json.loads(CI_FIXTURE_PATH.read_text(encoding="utf-8"))
+
+        for key in fixture:
+            assert not key.endswith("_id"), key
+            assert "order_id" not in key
+            assert "customer_id" not in key
+            assert "seller_id" not in key

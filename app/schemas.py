@@ -50,6 +50,13 @@ class PredictRequest(BaseModel):
     model_config = {
         "extra": "forbid",
         "json_schema_extra": {
+            # An invented order, not a row from the dataset. Every figure here
+            # was chosen by hand to be plausible - a 1.8 kg item, 40x20x30 cm,
+            # two items from one seller - precisely so that no real Olist
+            # record is reproduced in the OpenAPI schema, in the dashboard's
+            # pre-filled form, or in any screenshot taken of either. The
+            # licence forbids redistributing rows; it does not forbid
+            # resembling one.
             "examples": [
                 {
                     "customer_zip_prefix": 22790,

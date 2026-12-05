@@ -1,0 +1,21 @@
+{
+  "customer_zip_prefix": 22790,
+  "customer_state": "RJ",
+  "seller_zip_prefix": 14940,
+  "seller_state": "SP",
+  "distance_km": 357.0,
+  "product_category": "bed_bath_table",
+  "product_weight_g": 1800.0,
+  "product_length_cm": 40.0,
+  "product_height_cm": 20.0,
+  "product_width_cm": 30.0,
+  "n_items": 2,
+  "n_sellers": 1,
+  "price_total": 149.9,
+  "freight_total": 27.5,
+  "purchase_timestamp": "2018-06-14T15:30:00",
+  "estimated_delivery_date": "2018-07-05T00:00:00",
+  "shipping_limit_date": "2018-06-20T15:30:00",
+  "seller_past_order_count": 85,
+  "seller_past_late_rate": 0.07
+}

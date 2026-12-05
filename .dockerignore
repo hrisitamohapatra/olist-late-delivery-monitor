@@ -1,0 +1,51 @@
+# The Dockerfile copies four paths explicitly rather than using `COPY . .`,
+# so this file is a second line of defence rather than the main one. It still
+# earns its place: everything listed here is excluded from the build context
+# that gets sent to the daemon, which keeps builds fast and - more to the
+# point - makes it impossible for the Olist data or a local environment to be
+# uploaded into a build at all.
+
+# Never, under any circumstances. CC BY-NC-SA 4.0 forbids redistribution.
+data/
+
+# Local environments and caches
+.venv/
+node_modules/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Experiment tracking, local only
+mlruns/
+
+# Frontend: the container serves the API alone. The dashboard is a static
+# site that talks to it over CORS and is built separately.
+frontend/
+
+# Everything that is documentation or tooling rather than runtime code
+docs/
+notebooks/
+tests/
+.github/
+.claude/
+README.md
+*.md
+
+# Build outputs and editor noise
+dist/
+build/
+*.egg-info/
+.coverage
+coverage.xml
+.DS_Store
+Thumbs.db
+
+# Secrets never belong in a build context
+.env
+*.pem
+*.key
+
+# Git metadata
+.git/
+.gitignore
