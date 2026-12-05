@@ -435,6 +435,69 @@ class TestDocumentsCarryNoIdentifiers:
 # ---------------------------------------------------------------------------
 
 
+class TestNodeVersionClaim:
+    """The README's Node requirement must be the one package.json declares.
+
+    These two disagreed and CI found it: `engines.node` said `>=22.12.0`,
+    which was Vite's floor adopted as the whole project's floor without
+    checking the rest of the tree. jsdom 31 needs ^22.22.2, eslint 10 needs
+    ^22.13.0, undici needs >=22.19.0 - and eslint excludes Node 23 while
+    jsdom and vitest exclude 25, so even a corrected floor would have been
+    wrong as a `>=` claim.
+
+    A version range is a promise to whoever clones this. It is checked here
+    for the same reason every metric is.
+    """
+
+    @staticmethod
+    def _engines_node() -> str:
+        manifest = json.loads(
+            (ROOT / "frontend" / "package.json").read_text(encoding="utf-8")
+        )
+        return manifest["engines"]["node"]
+
+    def test_the_readme_quotes_the_engines_range_verbatim(
+        self, readme: str
+    ) -> None:
+        assert self._engines_node() in readme, (
+            "package.json declares a Node range the README does not quote"
+        )
+
+    def test_the_ci_matrix_versions_satisfy_the_declared_range(self) -> None:
+        """Every version CI tests must be one the project claims to support.
+        Testing a version outside the range proves nothing about the claim."""
+        workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(
+            encoding="utf-8"
+        )
+        match = re.search(r"node:\s*\[([^\]]+)\]", workflow)
+        assert match, "could not find the Node matrix in ci.yml"
+
+        versions = re.findall(r'"([^"]+)"', match.group(1))
+        assert versions, "the Node matrix is empty"
+
+        declared = self._engines_node()
+        majors = {int(m) for m in re.findall(r"[\^>=]+\s*(\d+)", declared)}
+        for version in versions:
+            major = int(version.split(".")[0])
+            assert major in majors, (
+                f"CI tests Node {version}, which the engines range "
+                f"{declared!r} does not cover"
+            )
+
+    def test_the_lowest_supported_major_is_actually_tested(self) -> None:
+        """The point of the lower matrix leg is to test the floor. If it
+        drifts upward the leg stops meaning anything."""
+        workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(
+            encoding="utf-8"
+        )
+        declared = self._engines_node()
+        floor = re.match(r"\^?(\d+\.\d+\.\d+)", declared)
+        assert floor, f"could not read a floor from {declared!r}"
+        assert floor.group(1) in workflow, (
+            f"the declared floor {floor.group(1)} is not in the CI matrix"
+        )
+
+
 class TestEncoding:
     """Guards against a corruption that actually happened to this README.
 

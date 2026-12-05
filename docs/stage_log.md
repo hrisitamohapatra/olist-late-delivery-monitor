@@ -540,7 +540,7 @@ actually carried the signal.
   was written to depend on it: **HTTP 200, late_probability 0.287092**,
   identical to the figure the dashboard showed in Stage 6
 * `.github/workflows/ci.yml` parses as YAML; jobs resolve to `python-tests`,
-  `frontend` (matrix 22.12 and 26) and `container`
+  `frontend` (matrix 22.22.2 and 26) and `container`
 * `npm ci --dry-run` - lockfile and package.json agree, "up to date in 1s"
 * the four npm scripts CI calls all exist, and `npm test` is `vitest run`,
   not the watcher
@@ -668,8 +668,8 @@ to exactly the kind of damage it caused.
 
 Eight stages, all handed off and reviewed. Final state:
 
-* **440 Python tests**, **101 frontend tests**
-* 3 CI jobs: Python, frontend on Node 22.12 and 26, container build-run-check
+* **456 Python tests**, **101 frontend tests**
+* 3 CI jobs: Python, frontend on Node 22.22.2 and 26, container build-run-check
 * No Olist row committed anywhere; every fixture synthetic; everything under
   `monitoring/outputs/` and `docs/` aggregate-only
 * Containerized with CI. Not deployed, and the README does not say otherwise.
@@ -711,5 +711,66 @@ that drifts from the real one by a clause is worse than a link.
   10 licence tests plus 3 more from adding LICENSE to the encoding sweep)
 * the count test failed first, as designed, and was resolved by correcting
   the README rather than by relaxing the assertion
+
+---
+
+## Stage 7a - Node floor corrected after a red CI run (2026-12-05)
+
+### The failure
+
+First push: `Dashboard (Node 22.12)` failed. The job was added to catch
+exactly this, and it did.
+
+`engines.node` said `>=22.12.0`, which was **Vite's** floor adopted as the
+project's floor without checking the rest of the tree. Seventeen installed
+packages exclude 22.12. The binding constraints are jsdom 31.0.1 and
+w3c-xmlserializer 6.0.0, both `^22.22.2 || ^24.15.0 || >=26.0.0`.
+
+### How the real floor was found (real run)
+
+Every `engines.node` in `frontend/node_modules` - 157 valid ranges - was run
+through the semver library already installed in the project, against a
+ladder of candidate versions:
+
+| Node | Satisfies everything? | Blocked by |
+|---|---|---|
+| 22.12.0 | no | `@eslint/*`, jsdom, undici (+13) |
+| 22.19.0 | no | jsdom, w3c-xmlserializer |
+| 22.22.1 | no | jsdom, w3c-xmlserializer |
+| **22.22.2** | **yes** | |
+| 23.11.0 | no | `@eslint/*`, jsdom (+14) |
+| 24.14.0 | no | jsdom, w3c-xmlserializer |
+| **24.15.0** | **yes** | |
+| 25.0.0 | no | jsdom, vitest, w3c-xmlserializer |
+| **26.0.0** | **yes** | |
+
+Node 23 and 25 are excluded outright, so a corrected floor of `>=22.22.2`
+would still have been a false claim. The field is now the full set.
+
+### Changed
+
+* `frontend/package.json` - `engines.node` is now
+  `^22.22.2 || ^24.15.0 || >=26.0.0`
+* `frontend/package-lock.json` - the root `engines` copy, which `npm ci`
+  compares against `package.json` and fails on if they differ. Missing this
+  would have caused a second red build while fixing the first
+* `.github/workflows/ci.yml` - matrix is now `["22.22.2", "26"]`
+* `README.md` - quotes the range instead of claiming a floor
+* `tests/test_docs.py` - `TestNodeVersionClaim`, 3 tests
+
+### Test results (real run)
+
+* `pytest -q` - **456 passed, 2 warnings, 10.04s** (453 before)
+* `npm ci --dry-run` - "up to date", lockfile and package.json agree again
+* `npm run typecheck` - clean
+* `npm run lint` - clean
+* `npm test` - **101 passed** (5 files)
+* `npm run build` - 675 modules, built in 388ms
+
+### Still unverified
+
+Node 22.22.2 itself has never run this suite - this machine has 26. The fix
+is derived from the dependency graph rather than observed, so the next push
+is still the proof. The container job is also still unproven.
 
 ---

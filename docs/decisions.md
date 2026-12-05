@@ -938,12 +938,14 @@ loopback only.
 
 ### Two Node versions, because an untested minimum is a claim
 
-`frontend/package.json` declares `engines.node >= 22.12.0`. Nothing had ever
+`frontend/package.json` declared `engines.node >= 22.12.0`. Nothing had ever
 verified that - the dashboard was developed and tested only on Node 26. The
-frontend job runs the full typecheck, lint, test and build on both 22.12 and
-the 26 it was written on. A failure on 22.12 alone would mean the engines
-field is wrong, which is better learned from CI than from someone else's
-failed install.
+frontend job runs the full typecheck, lint, test and build on both the floor
+and the 26 it was written on, because a failure on the floor alone would
+mean the engines field is wrong.
+
+**It did fail, on the first push, and the engines field was wrong.** See
+section 19.
 
 ### A test for a fixture that lives outside the test tree
 
@@ -1121,6 +1123,87 @@ any metric on it.
 
 ---
 
+## 19. The Node floor was wrong, and CI said so
+
+### What happened
+
+The first push turned the `Dashboard (Node 22.12)` job red. That job existed
+precisely to catch this, so it is a success rather than a setback - but the
+mistake underneath it is worth being specific about, because it is a common
+one.
+
+`engines.node` said `>=22.12.0`. That number came from Vite 8, which is the
+most visible dependency in the project and does declare
+`^20.19.0 || >=22.12.0`. It was adopted as the whole project's floor without
+checking anything else in the tree. The dev dependencies are stricter:
+
+| Package | Requires |
+|---|---|
+| jsdom 31.0.1 | `^22.22.2 \|\| ^24.15.0 \|\| >=26.0.0` |
+| w3c-xmlserializer 6.0.0 | `^22.22.2 \|\| ^24.15.0 \|\| >=26.0.0` |
+| undici 8.14.1 | `>=22.19.0` |
+| whatwg-url 17.3.0, tr46 7.0.0 | `^22.14.0 \|\| >=24.0.0` |
+| eslint 10.16.0 and six `@eslint/*` | `^20.19.0 \|\| ^22.13.0 \|\| >=24` |
+
+Seventeen installed packages exclude 22.12.
+
+### How the real answer was found
+
+Not by guessing a higher number. Every `engines.node` in `node_modules` was
+collected and run through the **semver library already installed in the
+project**, against a ladder of candidate versions. That turns an opinion
+into a computation:
+
+```
+22.12.0   no    blocked by @eslint/*, jsdom, undici (+13)
+22.19.0   no    blocked by jsdom, w3c-xmlserializer
+22.22.1   no    blocked by jsdom, w3c-xmlserializer
+22.22.2   YES
+23.11.0   no    blocked by @eslint/*, jsdom (+14)
+24.14.0   no    blocked by jsdom, w3c-xmlserializer
+24.15.0   YES
+25.0.0    no    blocked by jsdom, vitest, w3c-xmlserializer
+26.0.0    YES
+```
+
+### The field is now a set, not a floor
+
+```
+"node": "^22.22.2 || ^24.15.0 || >=26.0.0"
+```
+
+The second error only became visible once the first was fixed: a corrected
+`>=22.22.2` would **still** have been untrue, because Node 23 and 25 are
+excluded - eslint rejects 23, jsdom and vitest reject 25. Those are the
+odd-numbered, non-LTS lines, and tooling routinely skips them. A floor
+cannot express "not 23", so the range is spelled out instead.
+
+### Two things this changed beyond the version string
+
+**The lockfile had to move with it.** `package-lock.json` carries a copy of
+the root package's `engines`, and `npm ci` fails outright when the two
+disagree. Changing only `package.json` would have turned the job red again
+with a different error - a second red build caused by fixing the first. The
+lockfile entry was edited to match and `npm ci --dry-run` confirmed they
+agree.
+
+**The claim is now tested.** `TestNodeVersionClaim` asserts that the README
+quotes the `engines` range verbatim, that every version in the CI matrix
+falls inside it, and that the declared floor is actually one of the versions
+CI tests. The last one matters most: if the floor rises again and the matrix
+is not updated, the lower leg silently stops testing the floor and goes back
+to being decoration.
+
+### What this says about the practice
+
+An untested claim about compatibility is not a cautious claim, it is an
+unverified one, and it was wrong in two independent ways. CI cost one red
+build to find both. The alternative - someone cloning this on Node 22.12
+and hitting an obscure jsdom failure - would have cost them an afternoon and
+told them the project was broken.
+
+---
+
 ## Revisions
 
 | Date | Stage | Decision changed | Why |
@@ -1146,5 +1229,8 @@ any metric on it.
 | 2026-12-05 | 8 | README figures asserted by tests rather than checked by eye | "Every number comes from a run" decays the moment someone retrains. `tests/test_docs.py` turns it into a build failure. |
 
 | 2026-12-05 | 8 | Repository licensed CC BY-NC-SA 4.0 rather than MIT | The model and outputs derive from NonCommercial data, so a permissive licence would grant a permission the author does not hold. |
+
+| 2026-12-05 | 7 | `engines.node` corrected from `>=22.12.0` to `^22.22.2 \|\| ^24.15.0 \|\| >=26.0.0` | CI rejected 22.12. The floor was Vite's, not the tree's; jsdom 31 needs 22.22.2, and Node 23 and 25 are excluded entirely. |
+| 2026-12-05 | 7 | CI Node matrix changed from 22.12 to 22.22.2 | The lower leg must test the real floor or it tests nothing. |
 
 Each later change to a decision above is appended here with its reason.

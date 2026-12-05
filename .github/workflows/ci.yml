@@ -71,13 +71,21 @@ jobs:
 
     strategy:
       fail-fast: false
-      # Two versions on purpose. 22.12 is the minimum declared in
-      # frontend/package.json's `engines` field, and an untested minimum is
-      # just a claim; 26 is what the project was actually developed on. A
-      # failure on 22 alone means the engines field is wrong, which is useful
-      # to learn from CI rather than from someone else's install.
+      # Two versions on purpose: the oldest Node the dependency tree actually
+      # supports, and the one the project was developed on.
+      #
+      # This value was 22.12 and CI rejected it - which is exactly what the
+      # leg exists for. 22.12 was Vite's floor, taken as the whole project's
+      # floor without checking the rest of the tree. It is not: jsdom 31
+      # requires ^22.22.2, eslint 10 requires ^22.13.0, undici >=22.19.0.
+      # The real floor on the 22.x line is 22.22.2, found by running every
+      # installed package's `engines.node` through semver.
+      #
+      # Note what is deliberately absent: 23 and 25. eslint excludes 23,
+      # jsdom and vitest exclude 25, so a plain `>=22.22.2` would be another
+      # untrue claim. frontend/package.json spells the real set out.
       matrix:
-        node: ["22.12", "26"]
+        node: ["22.22.2", "26"]
 
     defaults:
       run:

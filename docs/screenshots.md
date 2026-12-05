@@ -27,18 +27,19 @@ be aggregate-only.
 
 ## The recommended README set
 
-If the README takes four, take these. They cover what the project is, what it
-honestly achieves, the finding that justifies the monitoring, and the output
-a user actually touches.
+The README uses these five. They cover what the project is, what it honestly
+achieves, the finding that justifies the monitoring, and both sides of the
+thing a user actually touches.
 
 | Order | Image | Why this one |
 |---|---|---|
 | 1 | `01-overview-health-and-model.png` | The whole claim in one strip: a logistic regression at 0.0694 PR-AUC, 3.05x lift, and "beats flagging nothing: **no**". Leading with the unflattering number sets the tone for everything else. |
 | 2 | `07-drift-over-time.png` | The central finding. Feature drift crosses the major band in 2018-07 and score PSI follows, two months before the ranking collapses. |
 | 3 | `11-calibration-predicted-vs-observed.png` | Two lines that should coincide and do not: the model predicts 11-18% late against an observed 1-6%. This is why the verdict is recalibrate, not retrain. |
-| 4 | `15-prediction-and-reasons.png` | One scored order with exact SHAP reasons and the caveats the API attaches to every prediction. |
+| 4 | `14-score-an-order-form.png` | The invented example order as the dashboard pre-fills it - the input side of the prediction. |
+| 5 | `15-prediction-and-reasons.png` | One scored order with exact SHAP reasons and the caveats the API attaches to every prediction. |
 
-Add `12-verdicts.png` if there is room for five - it shows the rules firing
+`12-verdicts.png` is the strongest of the rest - it shows the rules firing
 per batch, which is the part that makes this monitoring rather than charting.
 
 ## Every image
@@ -70,7 +71,9 @@ per batch, which is the part that makes this monitoring rather than charting.
 
 ![Predicted against observed late rate: the gap that makes the verdict "recalibrate"](docs/images/11-calibration-predicted-vs-observed.png)
 
-![One order scored, with exact SHAP reasons and the standing caveats](docs/images/15-prediction-and-reasons.png)
+![The example order, as the dashboard pre-fills it](docs/images/14-score-an-order-form.png)
+
+![The result, with exact SHAP reasons and the standing caveats](docs/images/15-prediction-and-reasons.png)
 ```
 
 ## Retaking them

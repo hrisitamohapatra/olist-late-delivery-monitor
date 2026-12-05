@@ -81,6 +81,13 @@ third-strongest feature, and Olist cut it by more than nine days.
 
 ![Feature and score drift, by month](docs/images/07-drift-over-time.png)
 
+One thing to read carefully in that chart: its blue line and its `MAX PSI`
+column track the *worst* feature in each batch, which is
+`seller_past_late_rate` until July. The table above follows `promised_days`
+instead - not because it drifted most, but because it is the feature that
+drifted **and** mattered, being third by SHAP importance. A feature can drift
+hard without harming anything, which is the next point.
+
 This replay makes both halves of the case for drift monitoring, and they cut
 in opposite directions:
 
@@ -116,7 +123,20 @@ alarm.
 `POST /predict` returns a calibrated probability, the decision at the stored
 threshold, exact SHAP reasons, and the caveats that apply to every prediction.
 
-![One order scored, with reasons and caveats](docs/images/15-prediction-and-reasons.png)
+The dashboard's form is every field the API accepts, and nothing else. Three
+are optional - `distance_km` and the two seller-history fields - because the
+API cannot compute them: it holds no zip-to-coordinates table, since shipping
+one would mean redistributing zip-level Olist records. Left blank, the model
+imputes them, which is a prediction made with less information rather than
+one made with invented information.
+
+![The example order, as the dashboard pre-fills it](docs/images/14-score-an-order-form.png)
+
+The order shown is **invented**, not a row from the dataset - the same example
+the OpenAPI schema carries and CI posts at the container. Submitting it
+returns 28.71%, which matches the API's raw `0.287092` exactly:
+
+![The result, with exact SHAP reasons and the standing caveats](docs/images/15-prediction-and-reasons.png)
 
 The reasons are exact rather than sampled: for a linear model, a feature's
 SHAP value is its coefficient times the feature's distance from the mean. They
@@ -183,7 +203,9 @@ Full reasoning, written before any result was seen, is in
 
 ## Running it
 
-Python 3.13 and Node 22.12 or later. Everything binds to localhost.
+Python 3.13 and Node `^22.22.2 || ^24.15.0 || >=26.0.0` - the dependency
+tree excludes Node 23 and 25, so the range is spelled out rather than given
+as a floor. Everything binds to localhost.
 
 **1. Create the environment and install:**
 
@@ -192,7 +214,7 @@ python -m venv .venv
 .venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-**2. Run the tests** - all 453 pass without the Olist data, because every
+**2. Run the tests** - all 456 pass without the Olist data, because every
 fixture is synthetic:
 
 ```powershell
@@ -268,12 +290,12 @@ through it. That is the only evidence it works, and it is why this README says
 | `app/` | FastAPI service: `/health`, `/predict`, three read-only monitoring endpoints |
 | `monitoring/` | PSI and KS drift, rolling performance with label delay, trigger rules, the replay |
 | `frontend/` | React 19 + TypeScript dashboard (Vite, strict mode, TanStack Query, Recharts) |
-| `tests/` | 453 Python tests, all runnable without the dataset |
+| `tests/` | 456 Python tests, all runnable without the dataset |
 | `docs/` | decisions, model card, data-quality report, stage log, screenshots |
 | `.github/` | the three-job CI pipeline and its synthetic fixture |
 
-**Tests:** 453 Python, 101 frontend. CI runs the Python suite, the frontend
-suite on Node 22.12 and 26, and the container build-run-healthcheck, on every
+**Tests:** 456 Python, 101 frontend. CI runs the Python suite, the frontend
+suite on Node 22.22.2 and 26, and the container build-run-healthcheck, on every
 push.
 
 ---
