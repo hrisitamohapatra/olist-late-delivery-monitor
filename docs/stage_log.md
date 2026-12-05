@@ -767,10 +767,42 @@ would still have been a false claim. The field is now the full set.
 * `npm test` - **101 passed** (5 files)
 * `npm run build` - 675 modules, built in 388ms
 
-### Still unverified
+### Verified on the next push - CI run #2, all green
 
-Node 22.22.2 itself has never run this suite - this machine has 26. The fix
-is derived from the dependency graph rather than observed, so the next push
-is still the proof. The container job is also still unproven.
+Run #2 on commit `bd2ae3c`, **success in 1m 4s**:
+
+| Job | Result |
+|---|---|
+| Python tests | passed, 49s |
+| Dashboard (Node 22.22.2) | **passed, 23s** |
+| Dashboard (Node 26) | passed, 30s |
+| API container | **passed, 1m 0s** |
+
+Two claims that had never been tested anywhere are now tested:
+
+**Node 22.22.2 runs this project.** The floor was derived from the
+dependency graph rather than observed, and the derivation held.
+
+**The container builds and works.** The image had never been built on any
+machine. On its first build it came up, answered `/health` with the model
+loaded, and returned a probability for a real `POST /predict` - the steps
+that assert those both `exit 1` on failure, so a green job is the evidence.
+`libgomp1` was the right call: without it the container would have started,
+listened, and failed to load the model.
+
+### One warning, now fixed
+
+`Node.js 20 is deprecated. The following actions target Node.js 20 but are
+being forced to run on Node.js 24: actions/checkout@v4.`
+
+Nothing was broken: GitHub already forces it onto Node 24, which is why the
+run was green. But a deprecation warning is a dated promise of a future
+failure - that job stops the day Node 20 support leaves the runners.
+
+`actions/checkout` bumped v4 to v5 in all three jobs.
+`actions/setup-python@v5` and `actions/setup-node@v4` were **not** bumped:
+GitHub flagged neither, so they already run on a supported Node, and
+changing an action nobody complained about is how a green pipeline turns
+red for no reason.
 
 ---
