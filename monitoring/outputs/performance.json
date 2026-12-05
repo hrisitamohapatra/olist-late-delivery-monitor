@@ -1,0 +1,1162 @@
+{
+  "generated_at": "2026-12-05T15:57:09",
+  "what_this_is": "Rolling performance of the frozen model over the months after training, reported twice per batch: once with every label (only possible in hindsight) and once with the labels that had arrived by a realistic cut-off (what a monitor would have seen).",
+  "model": {
+    "trained_at": "2026-12-05T15:10:39",
+    "type": "logistic regression (selected by rolling-origin CV)",
+    "threshold": 0.3374375203364963,
+    "threshold_costs_are_placeholders": true,
+    "refitted_during_replay": false
+  },
+  "label_delay": {
+    "why_it_matters": "An order's outcome is knowable only at delivery, so the most recent batches are the least labelled - and the labels that have arrived belong disproportionately to fast deliveries, which makes the recent past look better than it was. The size of that bias is reported per batch as prevalence_bias_pp.",
+    "lag_days_for_as_of_view": 30,
+    "min_coverage_to_act_pct": 90.0,
+    "limitation": "The target exists only for delivered orders, so orders that never delivered are absent from this replay. Production would also have to handle those.",
+    "timing_over_replay_window": {
+      "orders": 32150,
+      "labelled": 32150,
+      "median_days": 8.05,
+      "mean_days": 9.82,
+      "p90_days": 18.18,
+      "p99_days": 35.01,
+      "max_days": 143.41,
+      "pct_labelled_within_15_days": 83.87,
+      "pct_labelled_within_30_days": 98.13,
+      "pct_labelled_within_60_days": 99.88
+    }
+  },
+  "summary": {
+    "batches": 5,
+    "batches_with_metrics": 5,
+    "mean_lift": 2.375,
+    "min_lift": 1.226,
+    "min_lift_batch": "2018-08",
+    "first_batch_lift": 3.134,
+    "last_batch_lift": 1.226,
+    "lift_change_last_vs_first": -1.908,
+    "mean_calibration_ratio": 4.621,
+    "worst_calibration_ratio": 9.8,
+    "worst_calibration_batch": "2018-06"
+  },
+  "batches": [
+    {
+      "batch": "2018-04",
+      "orders_scored": 6798,
+      "complete": {
+        "orders": 6798,
+        "late_orders": 306,
+        "prevalence_pct": 4.501,
+        "mean_predicted_pct": 14.58,
+        "flag_rate_pct": 4.384,
+        "pr_auc": 0.14109,
+        "no_skill_pr_auc": 0.04501,
+        "lift": 3.134,
+        "roc_auc": 0.7839,
+        "brier": 0.053065,
+        "ece": 0.10079,
+        "calibration_ratio": 3.239,
+        "expected_cost": 6035.0,
+        "cost_vs_best_trivial": -85.0,
+        "beats_trivial_strategy": true,
+        "metric_withheld_reason": null
+      },
+      "as_of": {
+        "orders": 6713,
+        "late_orders": 229,
+        "prevalence_pct": 3.411,
+        "mean_predicted_pct": 14.489,
+        "flag_rate_pct": 4.275,
+        "pr_auc": 0.11596,
+        "no_skill_pr_auc": 0.03411,
+        "lift": 3.399,
+        "roc_auc": 0.78599,
+        "brier": 0.046738,
+        "ece": 0.11077,
+        "calibration_ratio": 4.247,
+        "expected_cost": 4715.0,
+        "cost_vs_best_trivial": 135.0,
+        "beats_trivial_strategy": false,
+        "metric_withheld_reason": null,
+        "as_of_date": "2018-05-31",
+        "label_lag_days": 30,
+        "label_coverage_pct": 98.75,
+        "prevalence_bias_pp": -1.09
+      },
+      "warnings": [],
+      "triggers_on_duty": {
+        "view": "as-of, with the label delay applied",
+        "rules": [
+          {
+            "name": "score_distribution_shift",
+            "action": null,
+            "fired": false,
+            "evaluated": true,
+            "observed": 0.15019,
+            "bound": "PSI >= 0.25",
+            "detail": "score PSI 0.1502 against a bound of 0.25; mean score moved by +0.0240"
+          },
+          {
+            "name": "top_feature_major_drift",
+            "action": null,
+            "fired": false,
+            "evaluated": true,
+            "observed": [],
+            "bound": "any top feature in the 'major' band (PSI >= 0.25)",
+            "detail": "worst watched feature product_category at PSI 0.0928; 0 of 5 watched features in the major band"
+          },
+          {
+            "name": "ranking_below_floor",
+            "action": null,
+            "fired": false,
+            "evaluated": true,
+            "observed": 3.399,
+            "bound": "lift < 1.4",
+            "detail": "lift 3.399 against a floor of 1.4"
+          },
+          {
+            "name": "ranking_below_training_fraction",
+            "action": null,
+            "fired": false,
+            "evaluated": true,
+            "observed": 3.399,
+            "bound": "lift < 60% of training mean lift",
+            "detail": "lift 3.399 against 60% of the training mean (1.174)"
+          },
+          {
+            "name": "calibration_error_high",
+            "action": "recalibrate",
+            "fired": true,
+            "evaluated": true,
+            "observed": 0.11077,
+            "bound": "ECE > 0.05",
+            "detail": "ECE 0.11077 against a bound of 0.05"
+          },
+          {
+            "name": "systematic_over_or_under_prediction",
+            "action": "recalibrate",
+            "fired": true,
+            "evaluated": true,
+            "observed": 4.247,
+            "bound": "ratio outside [0.6, 1.6]",
+            "detail": "predicted/observed ratio 4.247 against the band [0.6, 1.6]"
+          },
+          {
+            "name": "prevalence_shift",
+            "action": "recalibrate",
+            "fired": true,
+            "evaluated": true,
+            "observed": 2.668,
+            "bound": "ratio off by more than 2.0x in either direction",
+            "detail": "batch late rate 3.411% against the calibration period's 9.1% - a factor of 2.67"
+          }
+        ],
+        "decision": {
+          "action": "recalibrate",
+          "fired_rules": [
+            "calibration_error_high",
+            "systematic_over_or_under_prediction",
+            "prevalence_shift"
+          ],
+          "fired_count": 3,
+          "rules_evaluated": 7,
+          "rules_skipped": [],
+          "rests_on_labels": true,
+          "reason": "Recalibrate: calibration_error_high, systematic_over_or_under_prediction, prevalence_shift. The ranking is intact but the score-to-probability mapping is stale. Refit the Platt calibrator on recent labelled orders and re-pick the threshold; do not retrain the model."
+        }
+      },
+      "triggers_in_hindsight": {
+        "view": "complete, every label in",
+        "rules": [
+          {
+            "name": "score_distribution_shift",
+            "action": null,
+            "fired": false,
+            "evaluated": true,
+            "observed": 0.15019,
+            "bound": "PSI >= 0.25",
+            "detail": "score PSI 0.1502 against a bound of 0.25; mean score moved by +0.0240"
+          },
+          {
+            "name": "top_feature_major_drift",
+            "action": null,
+            "fired": false,
+            "evaluated": true,
+            "observed": [],
+            "bound": "any top feature in the 'major' band (PSI >= 0.25)",
+            "detail": "worst watched feature product_category at PSI 0.0928; 0 of 5 watched features in the major band"
+          },
+          {
+            "name": "ranking_below_floor",
+            "action": null,
+            "fired": false,
+            "evaluated": true,
+            "observed": 3.134,
+            "bound": "lift < 1.4",
+            "detail": "lift 3.134 against a floor of 1.4"
+          },
+          {
+            "name": "ranking_below_training_fraction",
+            "action": null,
+            "fired": false,
+            "evaluated": true,
+            "observed": 3.134,
+            "bound": "lift < 60% of training mean lift",
+            "detail": "lift 3.134 against 60% of the training mean (1.174)"
+          },
+          {
+            "name": "calibration_error_high",
+            "action": "recalibrate",
+            "fired": true,
+            "evaluated": true,
+            "observed": 0.10079,
+            "bound": "ECE > 0.05",
+            "detail": "ECE 0.10079 against a bound of 0.05"
+          },
+          {
+            "name": "systematic_over_or_under_prediction",
+            "action": "recalibrate",
+            "fired": true,
+            "evaluated": true,
+            "observed": 3.239,
+            "bound": "ratio outside [0.6, 1.6]",
+            "detail": "predicted/observed ratio 3.239 against the band [0.6, 1.6]"
+          },
+          {
+            "name": "prevalence_shift",
+            "action": "recalibrate",
+            "fired": true,
+            "evaluated": true,
+            "observed": 2.022,
+            "bound": "ratio off by more than 2.0x in either direction",
+            "detail": "batch late rate 4.501% against the calibration period's 9.1% - a factor of 2.02"
+          }
+        ],
+        "decision": {
+          "action": "recalibrate",
+          "fired_rules": [
+            "calibration_error_high",
+            "systematic_over_or_under_prediction",
+            "prevalence_shift"
+          ],
+          "fired_count": 3,
+          "rules_evaluated": 7,
+          "rules_skipped": [],
+          "rests_on_labels": true,
+          "reason": "Recalibrate: calibration_error_high, systematic_over_or_under_prediction, prevalence_shift. The ranking is intact but the score-to-probability mapping is stale. Refit the Platt calibrator on recent labelled orders and re-pick the threshold; do not retrain the model."
+        }
+      }
+    },
+    {
+      "batch": "2018-05",
+      "orders_scored": 6749,
+      "complete": {
+        "orders": 6749,
+        "late_orders": 443,
+        "prevalence_pct": 6.564,
+        "mean_predicted_pct": 14.822,
+        "flag_rate_pct": 4.564,
+        "pr_auc": 0.14774,
+        "no_skill_pr_auc": 0.06564,
+        "lift": 2.251,
+        "roc_auc": 0.707,
+        "brier": 0.067787,
+        "ece": 0.08258,
+        "calibration_ratio": 2.258,
+        "expected_cost": 8800.0,
+        "cost_vs_best_trivial": -60.0,
+        "beats_trivial_strategy": true,
+        "metric_withheld_reason": null
+      },
+      "as_of": {
+        "orders": 6726,
+        "late_orders": 427,
+        "prevalence_pct": 6.348,
+        "mean_predicted_pct": 14.821,
+        "flag_rate_pct": 4.564,
+        "pr_auc": 0.14528,
+        "no_skill_pr_auc": 0.06348,
+        "lift": 2.288,
+        "roc_auc": 0.70868,
+        "brier": 0.066409,
+        "ece": 0.08473,
+        "calibration_ratio": 2.335,
+        "expected_cost": 8500.0,
+        "cost_vs_best_trivial": -40.0,
+        "beats_trivial_strategy": true,
+        "metric_withheld_reason": null,
+        "as_of_date": "2018-07-01",
+        "label_lag_days": 30,
+        "label_coverage_pct": 99.66,
+        "prevalence_bias_pp": -0.216
+      },
+      "warnings": [],
+      "triggers_on_duty": {
+        "view": "as-of, with the label delay applied",
+        "rules": [
+          {
+            "name": "score_distribution_shift",
+            "action": null,
+            "fired": false,
+            "evaluated": true,
+            "observed": 0.14922,
+            "bound": "PSI >= 0.25",
+            "detail": "score PSI 0.1492 against a bound of 0.25; mean score moved by +0.0265"
+          },
+          {
+            "name": "top_feature_major_drift",
+            "action": null,
+            "fired": false,
+            "evaluated": true,
+            "observed": [],
+            "bound": "any top feature in the 'major' band (PSI >= 0.25)",
+            "detail": "worst watched feature promised_days at PSI 0.1839; 0 of 5 watched features in the major band"
+          },
+          {
+            "name": "ranking_below_floor",
+            "action": null,
+            "fired": false,
+            "evaluated": true,
+            "observed": 2.288,
+            "bound": "lift < 1.4",
+            "detail": "lift 2.288 against a floor of 1.4"
+          },
+          {
+            "name": "ranking_below_training_fraction",
+            "action": null,
+            "fired": false,
+            "evaluated": true,
+            "observed": 2.288,
+            "bound": "lift < 60% of training mean lift",
+            "detail": "lift 2.288 against 60% of the training mean (1.174)"
+          },
+          {
+            "name": "calibration_error_high",
+            "action": "recalibrate",
+            "fired": true,
+            "evaluated": true,
+            "observed": 0.08473,
+            "bound": "ECE > 0.05",
+            "detail": "ECE 0.08473 against a bound of 0.05"
+          },
+          {
+            "name": "systematic_over_or_under_prediction",
+            "action": "recalibrate",
+            "fired": true,
+            "evaluated": true,
+            "observed": 2.335,
+            "bound": "ratio outside [0.6, 1.6]",
+            "detail": "predicted/observed ratio 2.335 against the band [0.6, 1.6]"
+          },
+          {
+            "name": "prevalence_shift",
+            "action": null,
+            "fired": false,
+            "evaluated": true,
+            "observed": 1.434,
+            "bound": "ratio off by more than 2.0x in either direction",
+            "detail": "batch late rate 6.348% against the calibration period's 9.1% - a factor of 1.43"
+          }
+        ],
+        "decision": {
+          "action": "recalibrate",
+          "fired_rules": [
+            "calibration_error_high",
+            "systematic_over_or_under_prediction"
+          ],
+          "fired_count": 2,
+          "rules_evaluated": 7,
+          "rules_skipped": [],
+          "rests_on_labels": true,
+          "reason": "Recalibrate: calibration_error_high, systematic_over_or_under_prediction. The ranking is intact but the score-to-probability mapping is stale. Refit the Platt calibrator on recent labelled orders and re-pick the threshold; do not retrain the model."
+        }
+      },
+      "triggers_in_hindsight": {
+        "view": "complete, every label in",
+        "rules": [
+          {
+            "name": "score_distribution_shift",
+            "action": null,
+            "fired": false,
+            "evaluated": true,
+            "observed": 0.14922,
+            "bound": "PSI >= 0.25",
+            "detail": "score PSI 0.1492 against a bound of 0.25; mean score moved by +0.0265"
+          },
+          {
+            "name": "top_feature_major_drift",
+            "action": null,
+            "fired": false,
+            "evaluated": true,
+            "observed": [],
+            "bound": "any top feature in the 'major' band (PSI >= 0.25)",
+            "detail": "worst watched feature promised_days at PSI 0.1839; 0 of 5 watched features in the major band"
+          },
+          {
+            "name": "ranking_below_floor",
+            "action": null,
+            "fired": false,
+            "evaluated": true,
+            "observed": 2.251,
+            "bound": "lift < 1.4",
+            "detail": "lift 2.251 against a floor of 1.4"
+          },
+          {
+            "name": "ranking_below_training_fraction",
+            "action": null,
+            "fired": false,
+            "evaluated": true,
+            "observed": 2.251,
+            "bound": "lift < 60% of training mean lift",
+            "detail": "lift 2.251 against 60% of the training mean (1.174)"
+          },
+          {
+            "name": "calibration_error_high",
+            "action": "recalibrate",
+            "fired": true,
+            "evaluated": true,
+            "observed": 0.08258,
+            "bound": "ECE > 0.05",
+            "detail": "ECE 0.08258 against a bound of 0.05"
+          },
+          {
+            "name": "systematic_over_or_under_prediction",
+            "action": "recalibrate",
+            "fired": true,
+            "evaluated": true,
+            "observed": 2.258,
+            "bound": "ratio outside [0.6, 1.6]",
+            "detail": "predicted/observed ratio 2.258 against the band [0.6, 1.6]"
+          },
+          {
+            "name": "prevalence_shift",
+            "action": null,
+            "fired": false,
+            "evaluated": true,
+            "observed": 1.386,
+            "bound": "ratio off by more than 2.0x in either direction",
+            "detail": "batch late rate 6.564% against the calibration period's 9.1% - a factor of 1.39"
+          }
+        ],
+        "decision": {
+          "action": "recalibrate",
+          "fired_rules": [
+            "calibration_error_high",
+            "systematic_over_or_under_prediction"
+          ],
+          "fired_count": 2,
+          "rules_evaluated": 7,
+          "rules_skipped": [],
+          "rests_on_labels": true,
+          "reason": "Recalibrate: calibration_error_high, systematic_over_or_under_prediction. The ranking is intact but the score-to-probability mapping is stale. Refit the Platt calibrator on recent labelled orders and re-pick the threshold; do not retrain the model."
+        }
+      }
+    },
+    {
+      "batch": "2018-06",
+      "orders_scored": 6096,
+      "complete": {
+        "orders": 6096,
+        "late_orders": 71,
+        "prevalence_pct": 1.165,
+        "mean_predicted_pct": 11.414,
+        "flag_rate_pct": 2.247,
+        "pr_auc": 0.02951,
+        "no_skill_pr_auc": 0.01165,
+        "lift": 2.533,
+        "roc_auc": 0.73336,
+        "brier": 0.027006,
+        "ece": 0.1025,
+        "calibration_ratio": 9.8,
+        "expected_cost": 2005.0,
+        "cost_vs_best_trivial": 585.0,
+        "beats_trivial_strategy": false,
+        "metric_withheld_reason": null
+      },
+      "as_of": {
+        "orders": 6067,
+        "late_orders": 49,
+        "prevalence_pct": 0.808,
+        "mean_predicted_pct": 11.397,
+        "flag_rate_pct": 2.242,
+        "pr_auc": 0.02156,
+        "no_skill_pr_auc": 0.00808,
+        "lift": 2.67,
+        "roc_auc": 0.72664,
+        "brier": 0.024642,
+        "ece": 0.1059,
+        "calibration_ratio": 14.112,
+        "expected_cost": 1585.0,
+        "cost_vs_best_trivial": 605.0,
+        "beats_trivial_strategy": false,
+        "metric_withheld_reason": null,
+        "as_of_date": "2018-07-31",
+        "label_lag_days": 30,
+        "label_coverage_pct": 99.52,
+        "prevalence_bias_pp": -0.357
+      },
+      "warnings": [],
+      "triggers_on_duty": {
+        "view": "as-of, with the label delay applied",
+        "rules": [
+          {
+            "name": "score_distribution_shift",
+            "action": null,
+            "fired": false,
+            "evaluated": true,
+            "observed": 0.03178,
+            "bound": "PSI >= 0.25",
+            "detail": "score PSI 0.0318 against a bound of 0.25; mean score moved by -0.0076"
+          },
+          {
+            "name": "top_feature_major_drift",
+            "action": "investigate",
+            "fired": true,
+            "evaluated": true,
+            "observed": [
+              "promised_days"
+            ],
+            "bound": "any top feature in the 'major' band (PSI >= 0.25)",
+            "detail": "worst watched feature promised_days at PSI 0.2626; 1 of 5 watched features in the major band"
+          },
+          {
+            "name": "ranking_below_floor",
+            "action": null,
+            "fired": false,
+            "evaluated": true,
+            "observed": 2.67,
+            "bound": "lift < 1.4",
+            "detail": "lift 2.67 against a floor of 1.4"
+          },
+          {
+            "name": "ranking_below_training_fraction",
+            "action": null,
+            "fired": false,
+            "evaluated": true,
+            "observed": 2.67,
+            "bound": "lift < 60% of training mean lift",
+            "detail": "lift 2.67 against 60% of the training mean (1.174)"
+          },
+          {
+            "name": "calibration_error_high",
+            "action": "recalibrate",
+            "fired": true,
+            "evaluated": true,
+            "observed": 0.1059,
+            "bound": "ECE > 0.05",
+            "detail": "ECE 0.1059 against a bound of 0.05"
+          },
+          {
+            "name": "systematic_over_or_under_prediction",
+            "action": "recalibrate",
+            "fired": true,
+            "evaluated": true,
+            "observed": 14.112,
+            "bound": "ratio outside [0.6, 1.6]",
+            "detail": "predicted/observed ratio 14.112 against the band [0.6, 1.6]"
+          },
+          {
+            "name": "prevalence_shift",
+            "action": "recalibrate",
+            "fired": true,
+            "evaluated": true,
+            "observed": 11.262,
+            "bound": "ratio off by more than 2.0x in either direction",
+            "detail": "batch late rate 0.808% against the calibration period's 9.1% - a factor of 11.26"
+          }
+        ],
+        "decision": {
+          "action": "recalibrate",
+          "fired_rules": [
+            "top_feature_major_drift",
+            "calibration_error_high",
+            "systematic_over_or_under_prediction",
+            "prevalence_shift"
+          ],
+          "fired_count": 4,
+          "rules_evaluated": 7,
+          "rules_skipped": [],
+          "rests_on_labels": true,
+          "reason": "Recalibrate: calibration_error_high, systematic_over_or_under_prediction, prevalence_shift. The ranking is intact but the score-to-probability mapping is stale. Refit the Platt calibrator on recent labelled orders and re-pick the threshold; do not retrain the model."
+        }
+      },
+      "triggers_in_hindsight": {
+        "view": "complete, every label in",
+        "rules": [
+          {
+            "name": "score_distribution_shift",
+            "action": null,
+            "fired": false,
+            "evaluated": true,
+            "observed": 0.03178,
+            "bound": "PSI >= 0.25",
+            "detail": "score PSI 0.0318 against a bound of 0.25; mean score moved by -0.0076"
+          },
+          {
+            "name": "top_feature_major_drift",
+            "action": "investigate",
+            "fired": true,
+            "evaluated": true,
+            "observed": [
+              "promised_days"
+            ],
+            "bound": "any top feature in the 'major' band (PSI >= 0.25)",
+            "detail": "worst watched feature promised_days at PSI 0.2626; 1 of 5 watched features in the major band"
+          },
+          {
+            "name": "ranking_below_floor",
+            "action": null,
+            "fired": false,
+            "evaluated": true,
+            "observed": 2.533,
+            "bound": "lift < 1.4",
+            "detail": "lift 2.533 against a floor of 1.4"
+          },
+          {
+            "name": "ranking_below_training_fraction",
+            "action": null,
+            "fired": false,
+            "evaluated": true,
+            "observed": 2.533,
+            "bound": "lift < 60% of training mean lift",
+            "detail": "lift 2.533 against 60% of the training mean (1.174)"
+          },
+          {
+            "name": "calibration_error_high",
+            "action": "recalibrate",
+            "fired": true,
+            "evaluated": true,
+            "observed": 0.1025,
+            "bound": "ECE > 0.05",
+            "detail": "ECE 0.1025 against a bound of 0.05"
+          },
+          {
+            "name": "systematic_over_or_under_prediction",
+            "action": "recalibrate",
+            "fired": true,
+            "evaluated": true,
+            "observed": 9.8,
+            "bound": "ratio outside [0.6, 1.6]",
+            "detail": "predicted/observed ratio 9.8 against the band [0.6, 1.6]"
+          },
+          {
+            "name": "prevalence_shift",
+            "action": "recalibrate",
+            "fired": true,
+            "evaluated": true,
+            "observed": 7.811,
+            "bound": "ratio off by more than 2.0x in either direction",
+            "detail": "batch late rate 1.165% against the calibration period's 9.1% - a factor of 7.81"
+          }
+        ],
+        "decision": {
+          "action": "recalibrate",
+          "fired_rules": [
+            "top_feature_major_drift",
+            "calibration_error_high",
+            "systematic_over_or_under_prediction",
+            "prevalence_shift"
+          ],
+          "fired_count": 4,
+          "rules_evaluated": 7,
+          "rules_skipped": [],
+          "rests_on_labels": true,
+          "reason": "Recalibrate: calibration_error_high, systematic_over_or_under_prediction, prevalence_shift. The ranking is intact but the score-to-probability mapping is stale. Refit the Platt calibrator on recent labelled orders and re-pick the threshold; do not retrain the model."
+        }
+      }
+    },
+    {
+      "batch": "2018-07",
+      "orders_scored": 6156,
+      "complete": {
+        "orders": 6156,
+        "late_orders": 208,
+        "prevalence_pct": 3.379,
+        "mean_predicted_pct": 16.567,
+        "flag_rate_pct": 7.667,
+        "pr_auc": 0.09223,
+        "no_skill_pr_auc": 0.03379,
+        "lift": 2.73,
+        "roc_auc": 0.66264,
+        "brier": 0.055572,
+        "ece": 0.13189,
+        "calibration_ratio": 4.903,
+        "expected_cost": 5195.0,
+        "cost_vs_best_trivial": 1035.0,
+        "beats_trivial_strategy": false,
+        "metric_withheld_reason": null
+      },
+      "as_of": {
+        "orders": 6138,
+        "late_orders": 190,
+        "prevalence_pct": 3.095,
+        "mean_predicted_pct": 16.556,
+        "flag_rate_pct": 7.641,
+        "pr_auc": 0.09127,
+        "no_skill_pr_auc": 0.03095,
+        "lift": 2.949,
+        "roc_auc": 0.66495,
+        "brier": 0.053848,
+        "ece": 0.13461,
+        "calibration_ratio": 5.349,
+        "expected_cost": 4895.0,
+        "cost_vs_best_trivial": 1095.0,
+        "beats_trivial_strategy": false,
+        "metric_withheld_reason": null,
+        "as_of_date": "2018-08-31",
+        "label_lag_days": 30,
+        "label_coverage_pct": 99.71,
+        "prevalence_bias_pp": -0.284
+      },
+      "warnings": [],
+      "triggers_on_duty": {
+        "view": "as-of, with the label delay applied",
+        "rules": [
+          {
+            "name": "score_distribution_shift",
+            "action": "investigate",
+            "fired": true,
+            "evaluated": true,
+            "observed": 0.27582,
+            "bound": "PSI >= 0.25",
+            "detail": "score PSI 0.2758 against a bound of 0.25; mean score moved by +0.0439"
+          },
+          {
+            "name": "top_feature_major_drift",
+            "action": "investigate",
+            "fired": true,
+            "evaluated": true,
+            "observed": [
+              "promised_days"
+            ],
+            "bound": "any top feature in the 'major' band (PSI >= 0.25)",
+            "detail": "worst watched feature promised_days at PSI 0.4296; 1 of 5 watched features in the major band"
+          },
+          {
+            "name": "ranking_below_floor",
+            "action": null,
+            "fired": false,
+            "evaluated": true,
+            "observed": 2.949,
+            "bound": "lift < 1.4",
+            "detail": "lift 2.949 against a floor of 1.4"
+          },
+          {
+            "name": "ranking_below_training_fraction",
+            "action": null,
+            "fired": false,
+            "evaluated": true,
+            "observed": 2.949,
+            "bound": "lift < 60% of training mean lift",
+            "detail": "lift 2.949 against 60% of the training mean (1.174)"
+          },
+          {
+            "name": "calibration_error_high",
+            "action": "recalibrate",
+            "fired": true,
+            "evaluated": true,
+            "observed": 0.13461,
+            "bound": "ECE > 0.05",
+            "detail": "ECE 0.13461 against a bound of 0.05"
+          },
+          {
+            "name": "systematic_over_or_under_prediction",
+            "action": "recalibrate",
+            "fired": true,
+            "evaluated": true,
+            "observed": 5.349,
+            "bound": "ratio outside [0.6, 1.6]",
+            "detail": "predicted/observed ratio 5.349 against the band [0.6, 1.6]"
+          },
+          {
+            "name": "prevalence_shift",
+            "action": "recalibrate",
+            "fired": true,
+            "evaluated": true,
+            "observed": 2.94,
+            "bound": "ratio off by more than 2.0x in either direction",
+            "detail": "batch late rate 3.095% against the calibration period's 9.1% - a factor of 2.94"
+          }
+        ],
+        "decision": {
+          "action": "recalibrate",
+          "fired_rules": [
+            "score_distribution_shift",
+            "top_feature_major_drift",
+            "calibration_error_high",
+            "systematic_over_or_under_prediction",
+            "prevalence_shift"
+          ],
+          "fired_count": 5,
+          "rules_evaluated": 7,
+          "rules_skipped": [],
+          "rests_on_labels": true,
+          "reason": "Recalibrate: calibration_error_high, systematic_over_or_under_prediction, prevalence_shift. The ranking is intact but the score-to-probability mapping is stale. Refit the Platt calibrator on recent labelled orders and re-pick the threshold; do not retrain the model."
+        }
+      },
+      "triggers_in_hindsight": {
+        "view": "complete, every label in",
+        "rules": [
+          {
+            "name": "score_distribution_shift",
+            "action": "investigate",
+            "fired": true,
+            "evaluated": true,
+            "observed": 0.27582,
+            "bound": "PSI >= 0.25",
+            "detail": "score PSI 0.2758 against a bound of 0.25; mean score moved by +0.0439"
+          },
+          {
+            "name": "top_feature_major_drift",
+            "action": "investigate",
+            "fired": true,
+            "evaluated": true,
+            "observed": [
+              "promised_days"
+            ],
+            "bound": "any top feature in the 'major' band (PSI >= 0.25)",
+            "detail": "worst watched feature promised_days at PSI 0.4296; 1 of 5 watched features in the major band"
+          },
+          {
+            "name": "ranking_below_floor",
+            "action": null,
+            "fired": false,
+            "evaluated": true,
+            "observed": 2.73,
+            "bound": "lift < 1.4",
+            "detail": "lift 2.73 against a floor of 1.4"
+          },
+          {
+            "name": "ranking_below_training_fraction",
+            "action": null,
+            "fired": false,
+            "evaluated": true,
+            "observed": 2.73,
+            "bound": "lift < 60% of training mean lift",
+            "detail": "lift 2.73 against 60% of the training mean (1.174)"
+          },
+          {
+            "name": "calibration_error_high",
+            "action": "recalibrate",
+            "fired": true,
+            "evaluated": true,
+            "observed": 0.13189,
+            "bound": "ECE > 0.05",
+            "detail": "ECE 0.13189 against a bound of 0.05"
+          },
+          {
+            "name": "systematic_over_or_under_prediction",
+            "action": "recalibrate",
+            "fired": true,
+            "evaluated": true,
+            "observed": 4.903,
+            "bound": "ratio outside [0.6, 1.6]",
+            "detail": "predicted/observed ratio 4.903 against the band [0.6, 1.6]"
+          },
+          {
+            "name": "prevalence_shift",
+            "action": "recalibrate",
+            "fired": true,
+            "evaluated": true,
+            "observed": 2.693,
+            "bound": "ratio off by more than 2.0x in either direction",
+            "detail": "batch late rate 3.379% against the calibration period's 9.1% - a factor of 2.69"
+          }
+        ],
+        "decision": {
+          "action": "recalibrate",
+          "fired_rules": [
+            "score_distribution_shift",
+            "top_feature_major_drift",
+            "calibration_error_high",
+            "systematic_over_or_under_prediction",
+            "prevalence_shift"
+          ],
+          "fired_count": 5,
+          "rules_evaluated": 7,
+          "rules_skipped": [],
+          "rests_on_labels": true,
+          "reason": "Recalibrate: calibration_error_high, systematic_over_or_under_prediction, prevalence_shift. The ranking is intact but the score-to-probability mapping is stale. Refit the Platt calibrator on recent labelled orders and re-pick the threshold; do not retrain the model."
+        }
+      }
+    },
+    {
+      "batch": "2018-08",
+      "orders_scored": 6351,
+      "complete": {
+        "orders": 6351,
+        "late_orders": 393,
+        "prevalence_pct": 6.188,
+        "mean_predicted_pct": 17.965,
+        "flag_rate_pct": 8.251,
+        "pr_auc": 0.07589,
+        "no_skill_pr_auc": 0.06188,
+        "lift": 1.226,
+        "roc_auc": 0.58175,
+        "brier": 0.079895,
+        "ece": 0.11776,
+        "calibration_ratio": 2.903,
+        "expected_cost": 9380.0,
+        "cost_vs_best_trivial": 1520.0,
+        "beats_trivial_strategy": false,
+        "metric_withheld_reason": null
+      },
+      "as_of": {
+        "orders": 6351,
+        "late_orders": 393,
+        "prevalence_pct": 6.188,
+        "mean_predicted_pct": 17.965,
+        "flag_rate_pct": 8.251,
+        "pr_auc": 0.07589,
+        "no_skill_pr_auc": 0.06188,
+        "lift": 1.226,
+        "roc_auc": 0.58175,
+        "brier": 0.079895,
+        "ece": 0.11776,
+        "calibration_ratio": 2.903,
+        "expected_cost": 9380.0,
+        "cost_vs_best_trivial": 1520.0,
+        "beats_trivial_strategy": false,
+        "metric_withheld_reason": null,
+        "as_of_date": "2018-10-01",
+        "label_lag_days": 30,
+        "label_coverage_pct": 100.0,
+        "prevalence_bias_pp": 0.0
+      },
+      "warnings": [],
+      "triggers_on_duty": {
+        "view": "as-of, with the label delay applied",
+        "rules": [
+          {
+            "name": "score_distribution_shift",
+            "action": "investigate",
+            "fired": true,
+            "evaluated": true,
+            "observed": 0.57716,
+            "bound": "PSI >= 0.25",
+            "detail": "score PSI 0.5772 against a bound of 0.25; mean score moved by +0.0579"
+          },
+          {
+            "name": "top_feature_major_drift",
+            "action": "investigate",
+            "fired": true,
+            "evaluated": true,
+            "observed": [
+              "promised_days"
+            ],
+            "bound": "any top feature in the 'major' band (PSI >= 0.25)",
+            "detail": "worst watched feature promised_days at PSI 1.4464; 1 of 5 watched features in the major band"
+          },
+          {
+            "name": "ranking_below_floor",
+            "action": "retrain",
+            "fired": true,
+            "evaluated": true,
+            "observed": 1.226,
+            "bound": "lift < 1.4",
+            "detail": "lift 1.226 against a floor of 1.4"
+          },
+          {
+            "name": "ranking_below_training_fraction",
+            "action": null,
+            "fired": false,
+            "evaluated": true,
+            "observed": 1.226,
+            "bound": "lift < 60% of training mean lift",
+            "detail": "lift 1.226 against 60% of the training mean (1.174)"
+          },
+          {
+            "name": "calibration_error_high",
+            "action": "recalibrate",
+            "fired": true,
+            "evaluated": true,
+            "observed": 0.11776,
+            "bound": "ECE > 0.05",
+            "detail": "ECE 0.11776 against a bound of 0.05"
+          },
+          {
+            "name": "systematic_over_or_under_prediction",
+            "action": "recalibrate",
+            "fired": true,
+            "evaluated": true,
+            "observed": 2.903,
+            "bound": "ratio outside [0.6, 1.6]",
+            "detail": "predicted/observed ratio 2.903 against the band [0.6, 1.6]"
+          },
+          {
+            "name": "prevalence_shift",
+            "action": null,
+            "fired": false,
+            "evaluated": true,
+            "observed": 1.471,
+            "bound": "ratio off by more than 2.0x in either direction",
+            "detail": "batch late rate 6.188% against the calibration period's 9.1% - a factor of 1.47"
+          }
+        ],
+        "decision": {
+          "action": "retrain",
+          "fired_rules": [
+            "score_distribution_shift",
+            "top_feature_major_drift",
+            "ranking_below_floor",
+            "calibration_error_high",
+            "systematic_over_or_under_prediction"
+          ],
+          "fired_count": 5,
+          "rules_evaluated": 7,
+          "rules_skipped": [],
+          "rests_on_labels": true,
+          "reason": "Retrain: ranking_below_floor. The ranking has degraded beyond anything seen in development, so refitting on recent data is the only fix. Refitting also refits the calibrator."
+        }
+      },
+      "triggers_in_hindsight": {
+        "view": "complete, every label in",
+        "rules": [
+          {
+            "name": "score_distribution_shift",
+            "action": "investigate",
+            "fired": true,
+            "evaluated": true,
+            "observed": 0.57716,
+            "bound": "PSI >= 0.25",
+            "detail": "score PSI 0.5772 against a bound of 0.25; mean score moved by +0.0579"
+          },
+          {
+            "name": "top_feature_major_drift",
+            "action": "investigate",
+            "fired": true,
+            "evaluated": true,
+            "observed": [
+              "promised_days"
+            ],
+            "bound": "any top feature in the 'major' band (PSI >= 0.25)",
+            "detail": "worst watched feature promised_days at PSI 1.4464; 1 of 5 watched features in the major band"
+          },
+          {
+            "name": "ranking_below_floor",
+            "action": "retrain",
+            "fired": true,
+            "evaluated": true,
+            "observed": 1.226,
+            "bound": "lift < 1.4",
+            "detail": "lift 1.226 against a floor of 1.4"
+          },
+          {
+            "name": "ranking_below_training_fraction",
+            "action": null,
+            "fired": false,
+            "evaluated": true,
+            "observed": 1.226,
+            "bound": "lift < 60% of training mean lift",
+            "detail": "lift 1.226 against 60% of the training mean (1.174)"
+          },
+          {
+            "name": "calibration_error_high",
+            "action": "recalibrate",
+            "fired": true,
+            "evaluated": true,
+            "observed": 0.11776,
+            "bound": "ECE > 0.05",
+            "detail": "ECE 0.11776 against a bound of 0.05"
+          },
+          {
+            "name": "systematic_over_or_under_prediction",
+            "action": "recalibrate",
+            "fired": true,
+            "evaluated": true,
+            "observed": 2.903,
+            "bound": "ratio outside [0.6, 1.6]",
+            "detail": "predicted/observed ratio 2.903 against the band [0.6, 1.6]"
+          },
+          {
+            "name": "prevalence_shift",
+            "action": null,
+            "fired": false,
+            "evaluated": true,
+            "observed": 1.471,
+            "bound": "ratio off by more than 2.0x in either direction",
+            "detail": "batch late rate 6.188% against the calibration period's 9.1% - a factor of 1.47"
+          }
+        ],
+        "decision": {
+          "action": "retrain",
+          "fired_rules": [
+            "score_distribution_shift",
+            "top_feature_major_drift",
+            "ranking_below_floor",
+            "calibration_error_high",
+            "systematic_over_or_under_prediction"
+          ],
+          "fired_count": 5,
+          "rules_evaluated": 7,
+          "rules_skipped": [],
+          "rests_on_labels": true,
+          "reason": "Retrain: ranking_below_floor. The ranking has degraded beyond anything seen in development, so refitting on recent data is the only fix. Refitting also refits the calibrator."
+        }
+      }
+    }
+  ],
+  "trigger_rules": {
+    "how_to_read": "Recalibrate and retrain are different answers to different failures. Stage 3 saw ranking hold while calibration broke; a single alarm would have sent us to the expensive fix.",
+    "calibration_set_prevalence_pct": 9.1,
+    "training_mean_lift": 1.956,
+    "rules": [
+      {
+        "name": "score_distribution_shift",
+        "watches": "PSI of the model's own output distribution against the training window",
+        "action": "investigate",
+        "needs_labels": false,
+        "bound": "PSI >= 0.25",
+        "rationale": "The only signal available before any label arrives, so it is the earliest warning there is. It cannot tell a changed world from a broken model, which is why it asks for investigation rather than a retrain."
+      },
+      {
+        "name": "top_feature_major_drift",
+        "watches": "PSI band of the 5 highest-SHAP features",
+        "action": "investigate",
+        "needs_labels": false,
+        "bound": "any top feature in the 'major' band (PSI >= 0.25)",
+        "rationale": "Drift in a feature the model leans on is a plausible cause of degradation to come. Restricted to the top features because PSI on a feature contributing under 1% of importance is noise with a name."
+      },
+      {
+        "name": "ranking_below_floor",
+        "watches": "PR-AUC lift over the batch's no-skill floor",
+        "action": "retrain",
+        "needs_labels": true,
+        "bound": "lift < 1.4",
+        "rationale": "Lift below 1.40 is worse than any window measured in this project (worst fold 1.618). The relationships the model learned no longer hold, and only refitting addresses that."
+      },
+      {
+        "name": "ranking_below_training_fraction",
+        "watches": "batch lift against the training mean lift of 1.956",
+        "action": "retrain",
+        "needs_labels": true,
+        "bound": "lift < 60% of training mean lift",
+        "rationale": "Catches a sustained slide that never quite reaches the absolute floor. Relative to training rather than to last month, so a slow decline cannot normalise itself one batch at a time."
+      },
+      {
+        "name": "calibration_error_high",
+        "watches": "expected calibration error on the batch",
+        "action": "recalibrate",
+        "needs_labels": true,
+        "bound": "ECE > 0.05",
+        "rationale": "The decision threshold is applied to the probability itself, so a miscalibrated score changes who gets flagged even when the ranking is perfect. Refitting the Platt calibrator on recent labels fixes this without touching the model."
+      },
+      {
+        "name": "systematic_over_or_under_prediction",
+        "watches": "mean predicted probability divided by observed late rate",
+        "action": "recalibrate",
+        "needs_labels": true,
+        "bound": "ratio outside [0.6, 1.6]",
+        "rationale": "A blunter, more interpretable companion to ECE: it says the model is wrong in one direction overall, which is exactly what a prevalence shift does to a calibrated score."
+      },
+      {
+        "name": "prevalence_shift",
+        "watches": "batch late rate against the calibration period's rate",
+        "action": "recalibrate",
+        "needs_labels": true,
+        "bound": "ratio off by more than 2.0x in either direction",
+        "rationale": "The known failure mode of this specific model. Stage 3's calibration collapse was caused by a 4x prevalence drop, and this rule fires at 2x - before the damage is as large."
+      }
+    ]
+  }
+}

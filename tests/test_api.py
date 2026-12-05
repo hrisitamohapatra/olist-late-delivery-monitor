@@ -62,6 +62,24 @@ def client() -> TestClient:
 
 
 @pytest.fixture
+def client_without_monitoring_outputs(tmp_path, monkeypatch) -> TestClient:
+    """A client whose monitoring outputs directory is empty.
+
+    Points the store at an empty temporary directory rather than relying on
+    the repo not having been generated yet. The first version of these tests
+    asserted that drift.json did not exist, which was true when Stage 4 was
+    written and false the moment Stage 5 ran: a test of the calendar, not of
+    the code. The 503 path is a permanent behaviour and deserves a test that
+    holds whatever is on disk.
+    """
+    from app import main
+
+    monkeypatch.setattr(main, "monitoring_store", MonitoringStore(outputs_dir=tmp_path))
+    with TestClient(main.app) as test_client:
+        yield test_client
+
+
+@pytest.fixture
 def client_without_model(monkeypatch) -> TestClient:
     """A client whose model failed to load, to test the degraded path."""
     from app import main
@@ -433,31 +451,46 @@ class TestModelMetrics:
 
 
 class TestUngeneratedOutputs:
-    def test_drift_is_503_until_stage_5_runs(self, client: TestClient) -> None:
+    def test_an_ungenerated_output_is_503_naming_its_generator(
+        self, client_without_monitoring_outputs: TestClient
+    ) -> None:
         """A known state, answered clearly - not a 500, and not an empty
         object pretending there is no drift."""
-        response = client.get("/monitoring/drift")
+        response = client_without_monitoring_outputs.get("/monitoring/drift")
 
         assert response.status_code == 503
         body = response.json()
         assert body["error"] == "monitoring_data_unavailable"
         assert "monitoring.replay" in body["detail"]
 
-    def test_performance_is_503_until_stage_5_runs(self, client: TestClient) -> None:
-        response = client.get("/monitoring/performance")
+    def test_performance_is_503_when_not_generated(
+        self, client_without_monitoring_outputs: TestClient
+    ) -> None:
+        response = client_without_monitoring_outputs.get("/monitoring/performance")
         assert response.status_code == 503
 
-    def test_the_outputs_endpoint_lists_what_is_available(
-        self, client: TestClient
+    def test_the_outputs_endpoint_reports_everything_missing(
+        self, client_without_monitoring_outputs: TestClient
     ) -> None:
         """So the dashboard can show "not yet generated" as a designed state
         rather than probing an endpoint and interpreting a 503."""
-        body = client.get("/monitoring/outputs").json()
+        body = client_without_monitoring_outputs.get("/monitoring/outputs").json()
 
-        assert body["model_metrics"]["available"] is True
-        assert body["drift"]["available"] is False
+        assert all(entry["available"] is False for entry in body.values())
         assert body["drift"]["generator"]
         assert body["performance"]["description"]
+
+    def test_the_outputs_endpoint_agrees_with_the_disk(
+        self, client: TestClient
+    ) -> None:
+        """Availability is read from the filesystem, not from a cached guess."""
+        from app.monitoring_store import OUTPUTS
+        from src.config import MONITORING_OUTPUTS
+
+        body = client.get("/monitoring/outputs").json()
+        for name, spec in OUTPUTS.items():
+            on_disk = (MONITORING_OUTPUTS / spec.filename).is_file()
+            assert body[name]["available"] is on_disk
 
 
 class TestRoutingAndCors:

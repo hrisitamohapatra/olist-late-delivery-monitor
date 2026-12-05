@@ -593,6 +593,171 @@ service is hardened.
 
 ---
 
+## 14. Stage 5: monitoring
+
+### Two statistics, because each answers a question the other cannot
+
+PSI says *how big* a distribution shift is, on a scale that does not depend on
+sample size, but it has no notion of significance. KS gives a p-value, but on
+6,000 orders a month it turns significant for differences too small to care
+about. Reported together, PSI gives the magnitude and KS gives the confidence.
+A monitor with only PSI could not tell a real shift from a small month's
+noise; one with only KS would raise an alarm every month.
+
+KS is reported as null for categorical features rather than as 0.0. It is a
+test on a continuous distribution and does not apply there, and a dashboard
+must not be handed an invented number it can plot.
+
+### The PSI bands are borrowed, and that is said out loud
+
+0.10 and 0.25 are the conventional credit-scorecard cut-offs. They were **not
+derived from this dataset**. Inventing project-specific bands would need
+production history that does not exist here, and a band fitted to the 2018
+replay would simply be a band fitted to 2018. So the convention is used, its
+provenance is published inside `drift.json` itself, and
+`monitoring/triggers.py` treats a band as one input to a decision rather than
+as the decision.
+
+### Nulls are a bin
+
+`distance_km` and the two seller-history features are optional at the API, for
+the reasons in section 13. A caller silently stopping sending one is a
+realistic failure, and dropping nulls before measuring would hide it
+completely: the remaining values would look identical and the PSI would be
+near zero. Nulls therefore get their own bin and the missing rate is reported
+per feature.
+
+### The calendar-feature problem, found by running it
+
+The first real run reported `purchase_month` as the worst-drifting feature in
+**every single batch**, at PSI 12 to 14 - larger than everything else
+combined. The number is arithmetically correct and completely uninformative.
+The reference window spans fifteen calendar months and each batch holds
+exactly one, so every batch puts all its mass in one bin of a twelve-bin
+reference. It was measuring the calendar advancing.
+
+The damage was not cosmetic. It was `worst_feature` for all five months, it
+inflated the major count, and it made the deliberately shifted synthetic batch
+look no worse than the ordinary month it was built from - hiding the one
+signal that batch exists to demonstrate.
+
+The fix: features listed in `EXPECTED_BY_CONSTRUCTION` are still measured and
+still published per feature, flagged `expected_by_construction`, and excluded
+from the summary and from the trigger rules. Excluding them from the *summary*
+rather than from the *measurement* is the part that matters - a reader sees the
+number and sees why it is set aside, instead of wondering why a feature went
+unwatched.
+
+The transferable point is sharper than the fix: **a feature can be legitimate
+for a model and useless for a drift monitor.** Stage 3 measured
+`purchase_month` as worth keeping (mean lift 1.956 with it against 1.850
+without). Both findings stand. They answer different questions.
+
+### Recalibrate and retrain are different verdicts
+
+Stage 3 found the model's ranking surviving a prevalence collapse while its
+calibration fell apart. Those need different responses: ranking lost means the
+learned relationships no longer hold and only refitting helps; calibration
+lost with ranking intact means the score-to-probability mapping is stale,
+usually because the base rate moved, and refitting the Platt calibrator is
+enough.
+
+A monitor with a single "model is bad" alarm would have sent us to retrain in
+a situation where recalibrating was correct and far cheaper. So there are two
+verdicts, with precedence rather than a vote: a retrain subsumes a
+recalibration, because refitting the model refits the calibrator anyway.
+
+The replay vindicated the split. Four of the five months asked for a
+recalibration and one asked for a retrain.
+
+### Every bound is a judgement with a named anchor
+
+None was tuned, because tuning a trigger needs production history. Each
+constant in `monitoring/triggers.py` carries the observed number it is
+anchored on:
+
+| Bound | Value | Anchored on |
+|---|---|---|
+| retrain lift floor | 1.40 | below every lift ever measured here (worst fold 1.618) |
+| retrain relative floor | 60% of 1.956 | catches a slide that stays above the absolute floor |
+| recalibrate ECE | 0.05 | the model managed 0.035 when prevalence matched |
+| calibration ratio band | 0.60 to 1.60 | wide, so a noisy month's observed rate cannot fire it |
+| prevalence shift | 2x | the shift that broke Stage 3 was 4x |
+| score PSI | 0.25 | the conventional major band |
+
+Two consequences worth noticing rather than being told. The retrain floor sits
+below anything observed, so it is deliberately reluctant - retraining is the
+expensive action. And the recalibration bound is **already exceeded by this
+model's own validation and test numbers**, so these rules fire on the shipped
+model. That is correct, not embarrassing: Stage 3 concluded this model needs
+recalibrating, and a rule set that stayed silent about it would be decoration.
+
+### A rule that cannot be checked is reported as skipped, never as passed
+
+`evaluate_triggers` is total: every rule appears in every result, either
+evaluated or marked `evaluated: false` with the reason. A rule that silently
+vanishes when its input is missing is how a monitor comes to look green while
+measuring nothing.
+
+### Labels arrive late, and the labels that arrive early are the fast ones
+
+An order's outcome is knowable only at delivery. So a monitor always looks at
+a partially labelled recent past, and the most recent weeks - the ones it most
+wants to know about - are the least labelled. Worse, the bias points the wrong
+way: among orders bought in a month, the ones already delivered by a cut-off
+are the quick ones, because late orders are by definition still in transit.
+Conditioning on "we have a label" under-counts late orders and makes the
+recent past look better than it was.
+
+Every batch is therefore reported twice: a **complete** view with every label
+(only possible in hindsight) and an **as-of** view from the labels that had
+arrived 30 days after the batch closed (what a monitor on duty would have
+seen), with `label_coverage_pct` and `prevalence_bias_pp` beside it so the gap
+is a reported quantity. A dashboard showing only the as-of view would lie
+gently; one showing only the complete view would be useless on duty, since it
+cannot be computed on duty.
+
+Label-based rules are additionally blocked below 90% coverage. Recalibrating
+on early-arriving labels would teach the calibrator that late deliveries are
+rarer than they are - making the problem worse while appearing to fix it.
+
+**What the replay showed about this, stated against my own design:** Olist
+delivers fast enough that coverage reached 98.8% or better in every batch, and
+the as-of and hindsight verdicts were **identical in all five months**. The
+label-delay machinery did not change a single decision here. It is correct, it
+is tested on synthetic data where the bias is severe, and in this dataset it
+earned nothing. In a business with slower fulfilment it would matter a great
+deal. I am not going to claim credit for it on the strength of this replay.
+
+### The deliberately shifted batch
+
+A drift detector that is never shown to fire is an untested alarm, so the
+committed output contains one batch where it does fire, built by applying
+documented shifts to the last real month: distance tripled, promise cut by
+five days, freight x1.5, weight x2.5, and 60% of rows reassigned to the
+rarest state in the reference window.
+
+It carries **no target**. An invented outcome would be a fabricated result, so
+only the label-free rules can be evaluated on it - which is itself visible in
+the output, as a verdict of `investigate` with the label rules skipped.
+
+### What this replay is not
+
+It is a simulation of monitoring, not a second evaluation of the model. The
+replay window deliberately overlaps validation and test: a model trained to
+March 2018 really would have faced April onwards. Nothing here is a new claim
+about model quality, and the one clean held-out number in this project remains
+the Stage 3 test metric, scored once. Nothing was refitted at any point in the
+replay, which `performance.json` records as `refitted_during_replay: false`.
+
+One limitation stated up front: the target exists only for delivered orders,
+so orders that never delivered are absent from the replay entirely. A real
+monitor would see them sitting unresolved. `label_coverage_pct` here therefore
+means "of the orders that eventually delivered, how many had delivered by the
+cut-off" - a slightly kinder question than production would ask.
+
+---
+
 ## Revisions
 
 | Date | Stage | Decision changed | Why |
@@ -605,5 +770,8 @@ service is hardened.
 | 2026-12-05 | 3 revised | **Served model changed from LightGBM to logistic regression** | Mean lift 1.956 vs 1.877 across five folds, better on 4 of 5. Stage 3 had committed in advance to shipping the linear baseline if unbeaten. |
 | 2026-12-05 | 3 revised | Calibration moved off validation onto pooled out-of-fold predictions | Frees validation to do only one job (the threshold) and spans five prevalence regimes instead of one. Cost: worse test calibration, for the reason given in section 12. |
 | 2026-12-05 | 3 revised | Cost reporting changed from one expected-cost figure to a ratio sensitivity curve | The costs are invented, so the defensible deliverable is "at what ratio does this become worth acting on", not a single saving. |
+
+| 2026-12-05 | 5 | `purchase_month` excluded from the drift summary and the trigger rules | PSI 12-14 in every batch, purely because each batch is one month and the reference is fifteen. Still measured and published; see section 14. |
+| 2026-12-05 | 5 | Stage 4's "ungenerated output" tests rewritten against an empty temporary directory | They asserted `drift.json` did not exist, which was true when Stage 4 was written and false the moment Stage 5 ran - a test of the calendar, not of the code. |
 
 Each later change to a decision above is appended here with its reason.

@@ -320,3 +320,113 @@ channel records validation failures including exception text, which the
 redaction in `app/logging_config.py` does not cover.
 
 ---
+
+## Stage 5 - Monitoring (2026-12-05)
+
+### What was built
+
+Four modules under `monitoring/`:
+
+* `drift.py` - PSI (numeric and categorical) and two-sample KS per feature,
+  plus drift of the model's own score distribution. Nulls are their own bin.
+* `performance.py` - calendar-month batching, label-delay handling, and each
+  batch scored twice: complete and as-of.
+* `triggers.py` - seven rules with published bounds and rationales, producing
+  a verdict of none, investigate, recalibrate or retrain.
+* `replay.py` - the orchestrator, writing `drift.json` and `performance.json`.
+
+### Test results (real run)
+
+`pytest -q` - **377 passed, 0 failed, in 10.53s**, 89 of them new in
+`tests/test_monitoring.py`. The same two library-internal warnings as Stage 4.
+
+### Drift by batch (real run, watchable features only)
+
+| Batch | Orders | Worst feature | Max PSI | Major | Moderate | Score PSI | Mean score |
+|---|---|---|---|---|---|---|---|
+| 2018-04 | 6,798 | seller_past_late_rate | 0.740 | 2 | 2 | 0.150 | 0.1458 |
+| 2018-05 | 6,749 | seller_past_late_rate | 0.820 | 2 | 4 | 0.149 | 0.1482 |
+| 2018-06 | 6,096 | seller_past_late_rate | 0.799 | 4 | 2 | 0.032 | 0.1141 |
+| 2018-07 | 6,156 | shipping_limit_gap_days | 0.566 | 4 | 2 | 0.276 | 0.1657 |
+| 2018-08 | 6,351 | promised_days | 1.446 | 4 | 1 | 0.577 | 0.1797 |
+
+### Performance by batch - complete view
+
+| Batch | Late | Prev % | Mean pred % | PR-AUC | Lift | ECE | Pred/obs | Flag % |
+|---|---|---|---|---|---|---|---|---|
+| 2018-04 | 306 | 4.50 | 14.58 | 0.1411 | 3.134 | 0.1008 | 3.24 | 4.38 |
+| 2018-05 | 443 | 6.56 | 14.82 | 0.1477 | 2.251 | 0.0826 | 2.26 | 4.56 |
+| 2018-06 | 71 | 1.17 | 11.41 | 0.0295 | 2.533 | 0.1025 | 9.80 | 2.25 |
+| 2018-07 | 208 | 3.38 | 16.57 | 0.0922 | 2.730 | 0.1319 | 4.90 | 7.67 |
+| 2018-08 | 393 | 6.19 | 17.97 | 0.0759 | 1.226 | 0.1178 | 2.90 | 8.25 |
+
+### Verdicts
+
+April, May, June and July: **recalibrate**. August: **retrain**
+(`ranking_below_floor`, lift 1.226 against a floor of 1.40). The on-duty and
+hindsight verdicts were identical in all five months.
+
+### The finding the replay produced
+
+Olist tightened its delivery promises sharply over the replay window. Mean
+`promised_days` ran 24.7 days in training, then 23.7, 22.9, 27.8, 19.7 and
+**15.2** by August; `shipping_limit_gap_days` fell from 6.9 to 4.9 over the
+same period.
+
+`promised_days` is the model's third-strongest feature (14.4% of SHAP
+importance). Its drift escalated month by month - stable in April (PSI 0.061),
+moderate in May (0.184), major in June (0.263) and July (0.430), then 1.446 in
+August - while ranking held at lift 2.3 to 2.7 through July and only collapsed
+to 1.226 in August.
+
+That single sequence demonstrates both halves of what drift monitoring is
+worth, and they pull in opposite directions:
+
+* drift in a top feature **preceded** the performance collapse by two months,
+  which is the whole argument for watching features rather than waiting for
+  labels;
+* and major drift in June and July came with **no loss of ranking at all**,
+  which is the argument against treating drift as proof of harm.
+
+Score drift corroborated it independently and without labels: score PSI rose
+from 0.032 in June to 0.276 in July to 0.577 in August.
+
+### Calibration, as expected
+
+The model over-predicts in every month, with predicted-over-observed from 2.26
+to 9.80 (June: predicting 11.4% late when 1.17% were). ECE stayed between
+0.083 and 0.132 against a recalibration bound of 0.05. This is the Stage 3
+prevalence-shift finding reappearing exactly where it was predicted to, which
+is why a recalibration trigger was promoted to a required deliverable.
+
+### Label delay (real run, 32,150 replay orders)
+
+Median 8.05 days from purchase to label, mean 9.82, p90 18.18, p99 35.01, max
+143.41. 83.9% labelled within 15 days, 98.1% within 30, 99.9% within 60.
+
+Consequently label coverage at the as-of cut-off was 98.8% or better in every
+batch and the measured prevalence bias never exceeded 1.09 percentage points.
+**The label-delay machinery changed no verdict in this replay.** It is tested
+on synthetic batches where the bias is 50 percentage points, and it would
+matter in a business with slower fulfilment, but on this dataset it earned
+nothing and is not claimed to have.
+
+### The deliberately shifted batch
+
+Built from the 6,351 orders of August 2018 with five documented shifts. The
+detector fired: 7 watchable features in the major band, max PSI 5.036
+(`customer_state`), score PSI 2.275, verdict `investigate` with the
+label-based rules correctly skipped because no target was invented for it.
+
+### A bug in my own monitor, found by running it
+
+The first run reported `purchase_month` as the worst-drifting feature in all
+five batches at PSI 12 to 14 - an artefact of comparing one month against a
+fifteen-month reference. It was not merely noise: it was `worst_feature` every
+time, it inflated the major counts, and it made the shifted synthetic batch
+look no worse than the ordinary month it was built from, hiding the signal
+that batch exists to show. Fixed by flagging such features
+`expected_by_construction` and excluding them from the summary and the rules
+while still publishing their PSI.
+
+---
