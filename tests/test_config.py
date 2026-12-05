@@ -49,15 +49,34 @@ class TestFeaturePolicy:
 
 
 class TestSplitRule:
-    def test_cutoffs_start_unset(self) -> None:
-        """Stage 2 proposes real dates from the real monthly counts.
+    """The cutoffs were chosen in Stage 2 from the real monthly counts and
+    approved before any model was fitted. Until then this class asserted they
+    were still unset; now it asserts the approved dates are sane and ordered.
+    """
 
-        If this test ever fails it means somebody guessed the cutoffs before
-        looking at the data, which is exactly what the project forbids. Once
-        Stage 2's cutoffs are approved, this test is rewritten to assert the
-        approved dates are ordered.
+    def test_cutoffs_are_configured(self) -> None:
+        assert SPLIT.is_configured()
+
+    def test_cutoffs_increase_in_time(self) -> None:
+        """Out-of-order cutoffs would silently produce overlapping windows."""
+        assert SPLIT.train_end is not None
+        assert SPLIT.valid_end is not None
+        assert SPLIT.test_end is not None
+        assert SPLIT.replay_end is not None
+        bounds = [SPLIT.train_end, SPLIT.valid_end, SPLIT.test_end, SPLIT.replay_end]
+        assert bounds == sorted(bounds)
+
+    def test_the_approved_option_a_dates(self) -> None:
+        """Pinned so a later edit to the split is a deliberate, visible act.
+
+        Changing the split changes every number in the project, so it should
+        never happen by accident; this test forces the change to be explicit
+        and to be recorded in docs/decisions.md.
         """
-        assert not SPLIT.is_configured()
+        assert SPLIT.train_end == "2018-04-01"
+        assert SPLIT.valid_end == "2018-06-01"
+        assert SPLIT.test_end == "2018-08-01"
+        assert SPLIT.replay_end == "2018-09-01"
 
 
 class TestCosts:

@@ -90,6 +90,26 @@ ALLOWED_FEATURES: tuple[str, ...] = (
     "seller_past_late_rate",
 )
 
+FEATURES_EXCLUDED_BY_SELECTION: tuple[str, ...] = ()
+"""Approved features nonetheless dropped from the model, on selection evidence.
+
+Currently empty, and the history is worth keeping because it is a lesson in
+how easily a single evaluation window misleads.
+
+`purchase_month` was briefly excluded here. Selected on one two-month window
+it looked harmful - removing it took validation PR-AUC from 0.1281 to 0.1629,
+and the story was compelling: the feature had learned "March is bad" from
+March 2018 at 18.96% late, which cannot extrapolate to next March.
+
+Re-measured across five rolling-origin folds spanning 2.85% to 18.96% late,
+that reversed. Keeping the month scores 1.956 mean lift against 1.850 without
+it. The original finding was an artefact of which two months happened to be
+the validation window, not a property of the feature.
+
+The transferable lesson is therefore not about months at all: **a feature
+ablation measured on one period is not evidence.** The reasoning that
+justified the exclusion was sound in the abstract and simply wrong here."""
+
 IDENTIFIER_COLUMNS: tuple[str, ...] = (
     "order_id",
     "customer_id",
@@ -163,15 +183,39 @@ class SplitConfig:
     scored on November ones, which inflates results and cannot happen in
     production.
 
-    The four cutoffs are deliberately None here. Stage 2 prints the real
-    monthly order counts and late rates and proposes concrete dates for
-    approval; filling them in before looking at the data would be guessing.
+    The cutoffs below were chosen at the end of Stage 2 from the real monthly
+    order counts and late rates, and approved before any model was fitted
+    ("Option A"). Bounds are left-inclusive, right-exclusive on the purchase
+    timestamp.
+
+        train : purchase <  2018-04-01   64,320 orders, 7.95% late
+        valid : Apr-May 2018             13,547 orders, 5.53% late
+        test  : Jun-Jul 2018             12,252 orders, 2.28% late
+        replay: Apr-Aug 2018 (Stage 5)   32,150 orders
+
+    Why these: the decision threshold is picked on validation and applied to
+    test, so the prevalence gap between those two windows is what decides
+    whether it transfers. This option has the smallest gap of the three
+    candidates considered (2.4x, against 3.0x for both alternatives), the
+    validation rate closest to the long-run 6.77%, and the largest training
+    set. It also places the Feb-Mar 2018 deterioration (14.1% and 19.0% late)
+    inside training, where the model can learn that regime, rather than in
+    validation, where it would have skewed the threshold towards over-flagging.
+
+    The known cost: the test window holds only 279 late orders, so the final
+    PR-AUC carries a wide bootstrap interval. That interval is reported rather
+    than hidden.
+
+    The replay window deliberately overlaps validation and test. It is a
+    simulation of production for Stage 5 - a model trained to March really
+    would face April onwards - so its rolling PR-AUC is a monitoring signal,
+    not a held-out score. The one clean number is the test metric.
     """
 
-    train_end: str | None = None
-    valid_end: str | None = None
-    test_end: str | None = None
-    replay_end: str | None = None
+    train_end: str | None = "2018-04-01"
+    valid_end: str | None = "2018-06-01"
+    test_end: str | None = "2018-08-01"
+    replay_end: str | None = "2018-09-01"
 
     def is_configured(self) -> bool:
         return all(

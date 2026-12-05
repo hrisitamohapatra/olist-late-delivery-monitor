@@ -1,0 +1,49 @@
+{
+  "size_mb": 0.007,
+  "feature_names": [
+    "customer_zip_prefix",
+    "customer_state",
+    "seller_zip_prefix",
+    "seller_state",
+    "distance_km",
+    "product_category",
+    "product_weight_g",
+    "product_length_cm",
+    "product_height_cm",
+    "product_width_cm",
+    "product_volume_cm3",
+    "n_items",
+    "n_sellers",
+    "price_total",
+    "freight_total",
+    "freight_ratio",
+    "promised_days",
+    "shipping_limit_gap_days",
+    "purchase_hour",
+    "purchase_weekday",
+    "purchase_month",
+    "seller_past_order_count",
+    "seller_past_late_rate"
+  ],
+  "threshold": 0.3374375203364963,
+  "trained_at": "2026-12-05T15:10:39",
+  "model_type": "logistic regression (selected by rolling-origin CV)",
+  "primary_metric": "pr_auc",
+  "selection": "5 rolling-origin folds inside the training window; mean lift over the no-skill floor, worst fold as tie-breaker",
+  "split": {
+    "train_end": "2018-04-01",
+    "valid_end": "2018-06-01",
+    "test_end": "2018-08-01"
+  },
+  "train_rows": 64320,
+  "train_positives": 5113,
+  "calibration": "Platt on pooled out-of-fold predictions from 5 folds (2.85%-18.96% prevalence); no validation data used",
+  "calibrator": {
+    "coef": 0.837595,
+    "intercept": -1.916516,
+    "n_calibration_rows": 50121
+  },
+  "costs_are_placeholders": true,
+  "cost_false_negative": 20.0,
+  "cost_false_positive": 5.0
+}

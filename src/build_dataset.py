@@ -348,9 +348,14 @@ def build_dataset(raw_dir: Path = DATA_RAW) -> OrderDataset:
     # 4. Target, features, metadata - built separately and kept separate.
     y = build_target(joined)
     X = build_features(joined)
+    # `seller_id` rides in meta, not in X. Stage 3's seller-history features
+    # need it to group orders by seller, but the model must never see the
+    # identifier itself - that would let it memorise individual sellers
+    # instead of learning from their behaviour.
     meta = joined[
         [
             "order_id",
+            "seller_id",
             "order_purchase_timestamp",
             "order_estimated_delivery_date",
             "order_delivered_customer_date",

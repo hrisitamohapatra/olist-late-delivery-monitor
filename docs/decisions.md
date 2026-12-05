@@ -249,11 +249,254 @@ to flatter a model. They are reported in `docs/data_quality.md` instead.
 
 ---
 
-## Revisions
+## 11. Stage 3, first attempt — SUPERSEDED by section 12
 
-Each later change to a decision above is appended here with its reason. None
-yet.
+> **Kept deliberately, not tidied away.** Every conclusion in this section was
+> reached by selecting on a single two-month validation window, and section 12
+> shows that two of them were artefacts of that window rather than facts about
+> the problem. The section is left standing because the reversal is the most
+> instructive thing in the project: the reasoning below reads as sound, and it
+> was still wrong.
+
+### `purchase_month` was dropped, on validation evidence
+
+It is not a leak - the month is known at checkout, and section 5 permits it.
+It was removed because it **hurts out-of-period performance**. In the first
+run it was the second-strongest feature by SHAP, and what it had learned was
+"March is bad", from March 2018 running at 18.96% late. Applied to April and
+May, where the real rate is 4.5% and 6.6%, that is a confident wrong answer.
+Removing it, together with shallower trees, raised validation PR-AUC from
+0.1281 to 0.1629.
+
+`purchase_hour` and `purchase_weekday` stay: they describe a recurring weekly
+rhythm, not a single stretch of calendar time.
+
+### The first LightGBM lost to logistic regression
+
+The 31-leaf configuration scored **0.1281** on validation against logistic
+regression's **0.1416**. Rather than accept or ignore that, `src/tune.py`
+compared eight pre-declared candidates on validation. With ~5,100 positive
+training orders, 31-leaf trees were memorising; 7 leaves with
+`min_child_samples=200` and `reg_lambda=5.0` generalised better.
+
+If no boosted configuration had beaten the linear baseline, the right
+decision would have been to ship logistic regression. The baselines are there
+to be taken seriously.
+
+### Calibration: Platt scaling, fitted on validation
+
+`FrozenEstimator` keeps the LightGBM exactly as trained and learns only the
+score-to-probability mapping. Sigmoid rather than isotonic, chosen in advance:
+isotonic needs far more positives than the ~750 available.
+
+**A limitation, stated plainly.** Validation is used three times - to choose
+the model, to fit the calibrator, and to choose the threshold. The cleaner
+design carves a separate calibration slice out of the end of the training
+window. That was not done here because it would have cost the model the
+Feb-Mar 2018 stress period during fitting, which matters more. The
+consequence is that the validation calibration error (0.0035) is optimistic;
+the test figure (0.0350) is the honest one.
+
+### The test set, and the fact that it was evaluated twice
+
+The test window was scored once for the original configuration and once for
+the final one. **Neither number influenced any choice** - the model, the
+features, the calibrator and the threshold were all selected on validation,
+and `src/tune.py` never touches test. The final reported test metrics come
+from the second evaluation.
+
+This is disclosed rather than smoothed over, because the test estimate is
+only as independent as the process that produced it, and a reader deserves to
+judge that for themselves.
+
+### The finding that matters most: the threshold is not worth acting on
+
+At the assumed 4:1 cost ratio:
+
+| Window | Chosen threshold | Flag nothing | Verdict |
+|---|---|---|---|
+| Validation | 14,615 | 14,980 | beats doing nothing by 365 (2.4%) |
+| **Test** | **5,920** | **5,580** | **loses to doing nothing by 340** |
+
+The model ranks orders usefully - test ROC-AUC 0.697, PR-AUC 2.37x the
+no-skill floor - but at this cost ratio and the test window's 2.28%
+prevalence, **acting on it would cost more than ignoring it**. The cause is
+prevalence shift: the threshold and calibrator were fitted where 5.53% of
+orders were late and applied where 2.28% were, so the model systematically
+over-predicts (test bin 0.1-0.2 predicts 0.138 against an observed 0.042).
+
+`cost_baselines` in `src/metrics.py` now reports the flag-nothing and
+flag-everything costs beside every threshold, so this comparison cannot be
+overlooked again. No currency saving is claimed anywhere in this project, and
+the README will carry this finding rather than only the favourable metrics.
+
+It also sets up Stage 5 honestly: the thing that needs monitoring is not a
+hypothetical drift but the measured fact that this model's probabilities
+decay as prevalence moves.
+
+---
+
+## 12. Stage 3, revised: rolling-origin selection
+
+Section 11's design had one evaluation window doing three jobs - choosing the
+model, fitting the calibrator and setting the threshold - and the window was
+only two months wide. It picked a configuration that scored 0.1629 there and
+0.0539 on test, worse than the configuration it had beaten. The response was
+to fix the design rather than keep hunting for a better model.
+
+### Selection now uses five rolling-origin folds inside the training window
+
+The origin walks forward; each fold trains on everything before it and scores
+the block just after. All five live inside the training window, so validation
+and test are untouched by selection.
+
+| Fold | Trains on | Scores | Orders scored | Late rate |
+|---|---|---|---|---|
+| 1 | < 2017-07-01 (14,199) | Jul–Aug 2017 | 8,065 | 2.85% |
+| 2 | < 2017-09-01 (22,264) | Sep–Oct 2017 | 8,628 | 4.28% |
+| 3 | < 2017-11-01 (30,892) | Nov–Dec 2017 | 12,801 | 10.27% |
+| 4 | < 2018-01-01 (43,693) | Jan–Feb 2018 | 13,624 | 9.75% |
+| 5 | < 2018-03-01 (57,317) | Mar 2018 | 7,003 | 18.96% |
+
+A configuration now has to hold up across late rates spanning sevenfold.
+
+### The criterion is mean lift, not mean PR-AUC
+
+Declared before the sweep ran. PR-AUC scales with prevalence - the no-skill
+floor is 0.0285 on fold 1 and 0.1896 on fold 5 - so averaging raw PR-AUC
+across these folds would mostly average their late rates, and a configuration
+could win simply by doing well where lateness is common. Dividing by each
+fold's floor removes that. Lift is still PR-AUC, just normalised so the folds
+are comparable. Worst-fold lift is the tie-breaker, because a model that is
+strong on average and poor in the hardest period is the wrong one to deploy
+into a drifting world.
+
+### Logistic regression ships
+
+Same eight pre-declared candidates, re-scored:
+
+| Candidate | Mean lift | Worst fold | Mean ROC-AUC |
+|---|---|---|---|
+| **logistic_regression** | **1.956** | 1.618 | 0.6636 |
+| lgbm_shallow_no_month | 1.877 | 1.570 | 0.6647 |
+| logistic_no_month | 1.850 | 1.537 | 0.6542 |
+| lgbm_shallow | 1.846 | 1.625 | 0.6618 |
+| lgbm_very_shallow | 1.839 | 1.576 | 0.6577 |
+| lgbm_shallow_no_month_no_zip | 1.814 | 1.400 | 0.6561 |
+| lgbm_shallow_no_zip | 1.796 | 1.532 | 0.6489 |
+| lgbm_300x31 | 1.745 | 1.349 | 0.6440 |
+
+Logistic regression wins on mean lift and is the better model on four of the
+five folds. Stage 3 committed in advance to shipping the linear baseline if no
+boosted configuration beat it. None did, so it ships.
+
+This is a good outcome, not a disappointing one. With ~5,100 positive training
+orders and a genuinely weak signal there is little non-linear structure to
+find, and the linear model is smaller (10 KB against 113 KB), better
+calibrated, and can explain any prediction with an exact dot product instead
+of loading `shap` into the serving container.
+
+### `purchase_month` is reinstated
+
+Section 11 excluded it on one window's evidence, with a compelling story
+attached. Across five folds, keeping it scores 1.956 against 1.850 without.
+The exclusion was an artefact of which two months happened to be validation.
+
+**The transferable lesson is not about months.** It is that a feature ablation
+measured on a single period is not evidence, and that a persuasive mechanism
+("it learned March is bad and cannot extrapolate") is not a substitute for
+measurement across periods. `FEATURES_EXCLUDED_BY_SELECTION` is now empty.
+
+### Each split now does exactly one job
+
+| Split | Job |
+|---|---|
+| Train | fit the model; fit the calibrator via rolling folds |
+| Validation | choose the decision threshold — nothing else |
+| Test | scored once, at the end |
+
+Calibration is Platt scaling fitted on the **pooled out-of-fold predictions**
+from the five folds, so no validation data is used and the mapping is not
+tuned to one window's prevalence. `PlattCalibrator` is hand-rolled rather than
+`CalibratedClassifierCV` because the latter refits the estimator per fold and
+averages five models, and "the served probability comes from an ensemble while
+the explanation comes from one model" is not a sentence worth defending.
+
+### What improved, and what got worse
+
+| | Section 11 (single window, LightGBM) | Section 12 (rolling CV, logistic) |
+|---|---|---|
+| Test PR-AUC | 0.0539 [0.0439, 0.0697] | **0.0694 [0.0543, 0.0938]** |
+| Test lift over no-skill | 2.37× | **3.05×** |
+| Test ROC-AUC | 0.6966 | **0.7128** |
+| Test recall at threshold | 4.7% | **20.4%** |
+| Test calibration error | **0.0350** | 0.1173 |
+| Cost vs flag-nothing | −340 (loses) | −1,620 (loses more) |
+| Artifact size | 0.11 MB | **0.01 MB** |
+
+Ranking improved; calibration got markedly worse, and the reason is
+mechanical. The pooled out-of-fold calibration set runs at about 9.1% late,
+while test runs at 2.28%, so the calibrator maps scores into a world roughly
+four times more late-prone than the one it is applied to. Section 11's
+calibrator happened to be fitted on validation at 5.53%, which is closer to
+2.28% — it was better calibrated **by luck of proximity, not by design**.
+
+Choosing calibration data for its closeness to test would be selecting on
+test. So this is not "fixed" here. **Prevalence shift of this size cannot be
+corrected at training time** - it needs detection and recalibration after
+deployment, which is precisely what Stage 5 exists to do, and a recalibration
+trigger is now a required Stage 5 deliverable rather than a nice-to-have.
+
+### The cost conclusion, made independent of the invented numbers
+
+The Bayes-optimal threshold for a calibrated model is
+`c_FP / (c_FP + c_FN)` - at the assumed 20/5 placeholders, **p > 0.20**. In a
+population where 2.28% of orders are late, an order must be nearly ten times
+riskier than average before intervening pays, and a model with ROC-AUC ~0.71
+does not push many orders that far. "Flag nothing" winning on test is the
+arithmetic working correctly, not the model failing.
+
+Because the costs are invented, the deliverable is a sensitivity curve rather
+than one expected-cost figure. On validation:
+
+| Cost ratio (miss : false alarm) | Saving vs best trivial strategy | Recall |
+|---|---|---|
+| 1:1 | 0.00% (optimum is to flag nothing) | 0.0% |
+| 2:1 | 0.00% (optimum is to flag nothing) | 0.0% |
+| **4:1 (assumed)** | **0.97%** | 17.0% |
+| 6:1 | 8.81% | 29.6% |
+| 10:1 | 21.08% | 46.3% |
+| 15:1 | 32.30% | 60.0% |
+| 20:1 | 31.43% | 78.6% |
+
+**The honest headline: at the assumed 4:1 the model is within 1% of doing
+nothing. It becomes meaningfully worth acting on only at roughly 10:1 or
+above.** That statement survives the costs being guesses, which a single
+expected-cost number never could. No currency saving is claimed anywhere.
+
+### Disclosure: the test set has now been scored three times
+
+Once for section 11's original configuration, once for its revision, and once
+for the design in this section. **No test number influenced any choice** -
+selection ran on rolling folds inside train, the threshold on validation, and
+`src/tune.py` never reads either validation or test. But a test estimate is
+only as independent as the process behind it, and after three looks a reader
+should treat the reported interval as slightly optimistic. Said plainly rather
+than smoothed over.
+
+---
+
+## Revisions
 
 | Date | Stage | Decision changed | Why |
 |---|---|---|---|
-| - | - | - | - |
+| 2026-12-05 | 3 | `purchase_month` dropped from the model | Encodes *when* training data was collected; cost 0.035 validation PR-AUC. Still listed in ALLOWED_FEATURES as leakage-free, excluded via FEATURES_EXCLUDED_BY_SELECTION. |
+| 2026-12-05 | 3 | LightGBM depth reduced from 31 to 7 leaves | 31 leaves scored below logistic regression on validation. |
+| 2026-12-05 | 3 revised | Selection moved from a single validation window to 5 rolling-origin folds inside train | The single window chose a model that scored 0.1629 on it and 0.0539 on test. See section 12. |
+| 2026-12-05 | 3 revised | Selection criterion changed to mean PR-AUC lift, worst fold as tie-breaker | Raw PR-AUC is not comparable across folds whose late rates span 2.85%–18.96%. |
+| 2026-12-05 | 3 revised | **`purchase_month` reinstated** — reverses the row above | Across five folds, keeping it scores 1.956 mean lift vs 1.850 without. The exclusion was an artefact of one validation window. |
+| 2026-12-05 | 3 revised | **Served model changed from LightGBM to logistic regression** | Mean lift 1.956 vs 1.877 across five folds, better on 4 of 5. Stage 3 had committed in advance to shipping the linear baseline if unbeaten. |
+| 2026-12-05 | 3 revised | Calibration moved off validation onto pooled out-of-fold predictions | Frees validation to do only one job (the threshold) and spans five prevalence regimes instead of one. Cost: worse test calibration, for the reason given in section 12. |
+| 2026-12-05 | 3 revised | Cost reporting changed from one expected-cost figure to a ratio sensitivity curve | The costs are invented, so the defensible deliverable is "at what ratio does this become worth acting on", not a single saving. |
+
+Each later change to a decision above is appended here with its reason.

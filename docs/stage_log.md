@@ -101,3 +101,153 @@ cannot carry a label and are absent from the modelling set.
 in `src/config.py` is still `None`, and the test asserting that still passes.
 
 ---
+
+## Stage 3 - Model
+
+**Date:** 2026-12-05
+
+**Split adopted (Option A, approved):** train < 2018-04-01 (64,320 orders,
+7.95% late) | validation Apr-May 2018 (13,547, 5.53%) | test Jun-Jul 2018
+(12,252, 2.28%, **279 positives**).
+
+**Built:** `src/seller_history.py` (point-in-time seller aggregates),
+`src/metrics.py` (PR-AUC, bootstrap intervals, cost threshold, calibration,
+cost baselines), `src/model.py` (baselines, LightGBM, calibration, artifact
+IO), `src/tune.py` (validation-only selection), `src/train.py` (orchestration,
+MLflow, SHAP).
+
+### Model comparison - validation PR-AUC, 95% bootstrap CI (real run)
+
+| Model | PR-AUC | 95% CI |
+|---|---|---|
+| Majority class (no-skill floor) | 0.0553 | [0.0514, 0.0593] |
+| Logistic regression | 0.1393 | [0.1245, 0.1564] |
+| **LightGBM, calibrated (selected)** | **0.1629** | **[0.1430, 0.1871]** |
+
+Selection sweep (validation only, 400 resamples): the original 31-leaf
+LightGBM scored 0.1281 [0.1097, 0.1487], *below* logistic regression's 0.1416.
+Shallow trees without `purchase_month` reached 0.1629 [0.1437, 0.1885].
+
+### Final test metrics (test set applied once, after freezing)
+
+| Metric | Value | 95% CI |
+|---|---|---|
+| PR-AUC | **0.0539** | [0.0439, 0.0697] |
+| ROC-AUC | 0.6966 | [0.6671, 0.7263] |
+| Brier | 0.0249 | - |
+| Expected calibration error | 0.0350 | - |
+| No-skill PR-AUC (prevalence) | 0.0228 | - |
+| Lift over no-skill | **2.37x** | - |
+
+Chosen threshold 0.27339 (validation). On test: precision 0.098, recall 0.047,
+flag rate 1.09%, 13 true positives, 120 false positives, 266 false negatives.
+
+### The headline finding
+
+At the assumed 4:1 cost ratio the chosen threshold costs **5,920 on test
+against 5,580 for flagging nothing** - it loses by 340. On validation it won
+by 365 (14,615 vs 14,980). The model ranks orders better than chance but is
+not worth acting on at these costs and this prevalence; the cause is
+prevalence shift between the validation and test windows (5.53% to 2.28%),
+which leaves the calibrated probabilities systematically too high. Recorded in
+decisions section 11. No currency saving is claimed.
+
+### SHAP global importance (top 5, validation sample)
+
+promised_days 19.6% | customer_state 16.5% | seller_past_late_rate 12.4% |
+freight_total 10.7% | distance_km 7.1%
+
+**Artifact:** `models/late_delivery_model.joblib`, **0.11 MB** (budget 10 MB),
+with a `.meta.json` sidecar. MLflow run logged to the local `mlruns/` file
+store.
+
+**Test results (real run):** `pytest -q` - **200 passed, 0 failed, in 8.35s**
+(131 from Stages 1-2, 69 new), warning-free. All synthetic.
+
+Two bugs the new tests caught: `coerce_for_model` cast text columns to float
+(under pandas 3 a string column is an extension dtype), and unknown category
+values triggered a pandas deprecation that will become an error.
+
+---
+
+## Stage 3 revised - rolling-origin selection
+
+**Date:** 2026-12-05
+
+**Why:** the first attempt selected on a single two-month validation window and
+chose a model that scored 0.1629 there and 0.0539 on test - worse than the one
+it beat. The design was fixed rather than the model swapped again.
+
+**Built:** `src/cv.py` (rolling-origin folds, lift aggregation, leak check),
+`PlattCalibrator` and `ModelArtifact.contributions` in `src/model.py`,
+`bayes_threshold` and `cost_ratio_sensitivity` in `src/metrics.py`; `src/tune.py`
+rewritten for fold-based selection; `src/train.py` rewritten so each split does
+one job.
+
+### Rolling-origin folds (real run, selected model, out-of-fold)
+
+| Fold | Trains on | Scores | Rows | Late rate | PR-AUC | Lift | ROC-AUC |
+|---|---|---|---|---|---|---|---|
+| 1 | 14,199 | Jul–Aug 2017 | 8,065 | 2.85% | 0.0520 | 1.824 | 0.6085 |
+| 2 | 22,264 | Sep–Oct 2017 | 8,628 | 4.28% | 0.0950 | 2.221 | 0.6773 |
+| 3 | 30,892 | Nov–Dec 2017 | 12,801 | 10.27% | 0.1662 | 1.618 | 0.6449 |
+| 4 | 43,693 | Jan–Feb 2018 | 13,624 | 9.75% | 0.2239 | 2.296 | 0.7055 |
+| 5 | 57,317 | Mar 2018 | 7,003 | 18.96% | 0.3456 | 1.823 | 0.6819 |
+
+### Selection outcome
+
+**Logistic regression selected**, mean lift 1.956 (worst fold 1.618) against
+1.877 for the best LightGBM, better on 4 of 5 folds. `purchase_month`
+**reinstated** - keeping it scores 1.956 vs 1.850 without, reversing the
+single-window finding. `FEATURES_EXCLUDED_BY_SELECTION` is now empty.
+
+### Final test metrics (scored once per design; three looks total, disclosed)
+
+| Metric | Revised | First attempt |
+|---|---|---|
+| PR-AUC | **0.0694** [0.0543, 0.0938] | 0.0539 [0.0439, 0.0697] |
+| Lift over no-skill | **3.05×** | 2.37× |
+| ROC-AUC | **0.7128** [0.6831, 0.7416] | 0.6966 |
+| Recall at threshold | **20.4%** | 4.7% |
+| Brier | 0.0414 | 0.0249 |
+| Calibration error | 0.1173 | **0.0350** |
+| Artifact size | **0.01 MB** | 0.11 MB |
+
+Validation PR-AUC 0.1416 [0.1262, 0.1589], ROC-AUC 0.7409, lift 2.56×.
+Threshold 0.33744, chosen on validation only.
+
+### Cost sensitivity on validation - the headline
+
+Bayes threshold at the assumed costs: **0.200** = c_FP/(c_FP+c_FN).
+
+| Cost ratio | Saving vs best trivial | Recall |
+|---|---|---|
+| 1:1 | 0.00% | 0.0% |
+| 2:1 | 0.00% | 0.0% |
+| **4:1 (assumed)** | **0.97%** | 17.0% |
+| 6:1 | 8.81% | 29.6% |
+| 10:1 | 21.08% | 46.3% |
+| 15:1 | 32.30% | 60.0% |
+| 20:1 | 31.43% | 78.6% |
+
+At the assumed 4:1 the model is within 1% of doing nothing; it becomes
+worthwhile only around 10:1 or above. On test the chosen threshold costs 7,200
+against 5,580 for flagging nothing, so `beats_trivial_strategy` is `false`.
+Calibration error rose because the pooled out-of-fold calibration set runs at
+~9.1% late while test runs at 2.28% - prevalence shift that cannot be fixed at
+training time, making a recalibration trigger a required Stage 5 deliverable.
+
+### SHAP global importance (top 5, exact for a linear model)
+
+seller_state 16.6% | customer_state 15.4% | promised_days 14.4% |
+product_category 9.5% | distance_km 9.1%
+
+**Test results (real run):** `pytest -q` - **233 passed, 0 failed, in 8.18s**
+(33 new this revision), warning-free.
+
+A bug found in my own experiment: the first rolling sweep produced four pairs
+of byte-identical rows because `prepare()` already dropped `purchase_month`, so
+the "drop month" candidates were dropping a column that was already gone. The
+ablation had measured nothing. Fixed with `apply_selection_exclusions=False`.
+
+---
