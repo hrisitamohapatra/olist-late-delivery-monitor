@@ -758,6 +758,121 @@ cut-off" - a slightly kinder question than production would ask.
 
 ---
 
+## 15. Stage 6: the dashboard
+
+### TypeScript 6, not 7, and the reason is linting
+
+TypeScript's current release is 7.0.2, the rewritten compiler. `typescript-eslint`
+8.74.0 declares `typescript: ">=4.8.4 <6.1.0"`, and no release or prerelease of
+it supports TypeScript 7 - the canary is still on the same cap. ESLint cannot
+parse `.ts` or `.tsx` at all without a TypeScript parser, so this is not
+"ESLint minus a plugin", it is ESLint or nothing.
+
+TypeScript 6.0.3 with type-aware linting was the trade taken. Being one major
+behind costs this project nothing, because it uses no TS 7 feature. Losing
+`eslint-plugin-react-hooks` would cost something real: it catches
+conditionally-called hooks, which typecheck cleanly and misbehave at runtime.
+
+The decision paid for itself immediately. The first ESLint run found two real
+defects that the type checker had passed:
+
+* `import.meta.env.VITE_API_BASE_URL` typed as `any`, because Vite's
+  `ImportMetaEnv` carries an index signature returning `any`. The `any` was
+  flowing straight into the exported `API_BASE_URL`. Fixed by declaring the
+  variable in `src/vite-env.d.ts`.
+* `input.toString()` on a `string | URL | Request` in the test helper, which
+  yields `"[object Object]"` for a `Request`. A stubbed route would silently
+  never match, and the failure would have looked like a missing route.
+
+Neither is reachable without type-aware rules.
+
+### No code generation for the API types
+
+`src/api/types.ts` is hand-written, from the real JSON rather than from
+memory: the key names were read out of `monitoring/outputs/*.json` and off
+live responses. For five endpoints an OpenAPI generator would be more
+machinery than it saves, and a hand-written type that disagrees with the
+server is worse than no type at all - it makes the compiler confidently
+wrong. Fixtures copied from real responses pin the shapes in the tests.
+
+Worth noting what is absent: no identifier field appears anywhere in these
+types, because the API has none to send. The dashboard is structurally
+incapable of displaying an `order_id`, and a test asserts it.
+
+### TanStack Query is the only state, and retrying is mostly off
+
+Every piece of state here is server state. A store would be a second copy of
+the server's data that can disagree with it, which is why the brief's "no
+state-management library beyond TanStack Query" was easy to honour.
+
+The default three retries are wrong for this API. A 503 meaning "drift.json
+has not been generated" will be a 503 on all three attempts; retrying only
+delays the correct message and makes the dashboard look broken. `shouldRetry`
+therefore retries **only** when `status === 0` - the request never reached the
+API, which a retry can genuinely fix because the user may be starting the
+server at that moment - and then only once.
+
+TypeScript cannot infer an error type from a `queryFn`, since there is no way
+to know what a function throws, so each hook declares `ApiError` explicitly.
+Without that the error is `unknown` and every component would re-narrow it
+before reaching the 503 handling.
+
+### Two display rules that are about honesty, not taste
+
+**A missing number renders as "not measured", never as 0.** The Python
+withholds a metric when a batch has too few late orders to support one. A
+withheld lift shown as `0.00x` would read as "the model has no skill" - a far
+stronger and quite different claim from "we could not measure this".
+`format.test.ts` asserts that every formatter returns the absent marker for
+null, undefined and NaN, and that the string contains no digit.
+
+**Drift guaranteed by the batching is shown, greyed, with the reason.**
+`purchase_month` scores a PSI of 12 or more in every batch. The dashboard
+puts those rows in a separate "set aside" table rather than hiding them, so a
+reader sees the number and sees why it does not count.
+
+### Five decimals on the validation baselines
+
+Rendered at four, three rows collapsed to `0.1416` and looked like a
+rendering fault. They are not:
+
+* LightGBM scored 0.14164 and the logistic regression 0.14161 on that window
+  - a tie to within 0.00003. That is the single clearest argument for the
+  rolling-fold selection that actually decided between them, and rounding it
+  away would have thrown the evidence out.
+* `selected_uncalibrated` equals the calibrated figure **exactly**, because
+  Platt scaling is monotone and PR-AUC depends only on the ranking.
+  Calibration cannot change it.
+
+Both facts are now stated in a caption beneath the table.
+
+### `strictPort: true`
+
+The API's CORS policy allows exactly one origin, `http://localhost:5173`. If
+Vite quietly moved to 5174 when the port was busy, every request would fail
+in a way that looks like a bug in the API. Failing to start is the better
+outcome. There is no `host` key and `--host` is never passed, so the dev
+server binds to localhost only.
+
+### The bundle is 759 kB, and that is left alone
+
+219 kB gzipped, dominated by Recharts. Vite warns above 500 kB and suggests
+code-splitting. Every panel of this dashboard is visible on one page and
+loads at once, so splitting would add complexity and move no bytes off the
+critical path. Recorded rather than silently ignored.
+
+### What was verified live
+
+The dashboard was run against the real API on 127.0.0.1:8000 and every panel
+rendered from real data, including a `POST /predict` through CORS that
+returned 28.71% - matching the API's `0.287092` exactly. That check found one
+cosmetic defect the tests could not: `promised_days` rendering as
+`20.354166666666668`, since the API sends feature values as strings. Fixed
+with `readableValue`, which trims numeric strings and leaves category codes
+untouched.
+
+---
+
 ## Revisions
 
 | Date | Stage | Decision changed | Why |
@@ -773,5 +888,8 @@ cut-off" - a slightly kinder question than production would ask.
 
 | 2026-12-05 | 5 | `purchase_month` excluded from the drift summary and the trigger rules | PSI 12-14 in every batch, purely because each batch is one month and the reference is fifteen. Still measured and published; see section 14. |
 | 2026-12-05 | 5 | Stage 4's "ungenerated output" tests rewritten against an empty temporary directory | They asserted `drift.json` did not exist, which was true when Stage 4 was written and false the moment Stage 5 ran - a test of the calendar, not of the code. |
+
+| 2026-12-05 | 6 | TypeScript pinned to 6.0.3 rather than the current 7.0.2 | typescript-eslint 8.74.0 caps at `<6.1.0` and ESLint cannot parse TypeScript without it. Type-aware linting was judged worth more than a major version. |
+| 2026-12-05 | 6 | Validation baselines shown to five decimals | At four, a genuine 0.00003 tie between LightGBM and logistic regression looked like a rendering fault. |
 
 Each later change to a decision above is appended here with its reason.

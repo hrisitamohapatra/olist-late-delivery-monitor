@@ -430,3 +430,89 @@ that batch exists to show. Fixed by flagging such features
 while still publishing their PSI.
 
 ---
+
+## Stage 6 - React + TypeScript dashboard (2026-12-05)
+
+### Node
+
+Reported before anything was installed, per the project's rules:
+`node --version` -> **v26.14.0**, `npm --version` -> **11.21.3**, installed at
+`C:\Program Files\nodejs`. Nothing about that installation was changed and
+no global package was installed.
+
+### Install
+
+Twenty packages, approved in advance by exact name, all pinned with
+`--save-exact`:
+
+* dependencies: react 19.3.1, react-dom 19.3.1, react-is 19.3.1,
+  @tanstack/react-query 5.108.4, recharts 3.11.3
+* devDependencies: vite 8.4.1, @vitejs/plugin-react 6.3.1, typescript 6.0.3,
+  @types/react 19.3.3, @types/react-dom 19.3.0, @types/node 26.6.11,
+  vitest 5.1.2, jsdom 31.0.1, @testing-library/react 16.3.3,
+  @testing-library/dom 10.4.2, @testing-library/jest-dom 8.0.0,
+  eslint 10.16.0, @eslint/js 10.0.1, typescript-eslint 8.74.0,
+  eslint-plugin-react-hooks 7.1.1
+
+`npm audit` -> **found 0 vulnerabilities**. `node_modules` is **165.8 MB**
+across 15,429 files, against an estimate of 250-350 MB; `package-lock.json`
+is 140.4 KB. Everything was installed inside `frontend/` only.
+
+Two required peers were caught by querying the registry before installing
+rather than after: `react-is` (required by recharts) and
+`@testing-library/dom` (required by @testing-library/react). Both would have
+produced unmet-peer warnings, and the second probably broken matchers.
+
+### Test results (real run)
+
+* `npx tsc --noEmit` - clean
+* `npx eslint .` - clean, after fixing the two defects it found
+* `npx vitest run` - **101 passed, 0 failed**
+* `npx vite build` - succeeded, 675 modules, `dist/assets/index-*.js`
+  759.06 kB (219.10 kB gzipped), built in 3.87s
+* `pytest -q` re-run after the frontend work - **377 passed, 0 failed**
+
+### Verified live against the running API
+
+Both servers were started and the dashboard was driven in a browser:
+
+| Check | Result |
+|---|---|
+| Health strip | `ok`, model loaded, threshold 0.3374, 23 features, all 3 outputs present |
+| Model panel | test PR-AUC 0.0694, lift 3.05x, ECE 0.1173, "beats flagging nothing: no" |
+| Drift panel | five batches, worst feature and score PSI per batch, set-aside table for purchase_month |
+| Monitoring panel | mean lift 2.38x, worst 1.23x in 2018-08, worst calibration 9.80x in 2018-06 |
+| `POST /predict` through CORS | 28.71%, matching the API's 0.287092 exactly |
+
+### What the live run found that the tests did not
+
+`promised_days` rendered as `20.354166666666668`. The API sends feature values
+as strings because a value may be a number, a category or missing, and `str()`
+is the one representation covering all three - so the formatting problem
+belongs to the frontend. Fixed with `readableValue`, which trims numeric
+strings to three decimals and passes category codes through untouched, with
+six tests.
+
+### What ESLint found that TypeScript did not
+
+Two defects, both invisible to the type checker and both real:
+
+1. `import.meta.env.VITE_API_BASE_URL` was `any`, because Vite's
+   `ImportMetaEnv` has an index signature returning `any`, and that `any` was
+   flowing into the exported `API_BASE_URL`.
+2. `input.toString()` on a `Request` in the test helper would yield
+   `"[object Object]"`, so a stubbed route would silently never match.
+
+This is the concrete payoff of pinning TypeScript to 6.0.3 to keep
+type-aware linting, and it appeared on the first run.
+
+### A near-tie worth recording
+
+Rendering the validation baselines revealed that LightGBM scored **0.14164**
+and the shipped logistic regression **0.14161** on that window - a difference
+of 0.00003. The single-window comparison that Stage 3 originally relied on
+could not have separated them at all. The rolling-fold criterion that
+replaced it (mean lift 1.956 against 1.877, better on 4 of 5 folds) is what
+actually carried the signal.
+
+---
