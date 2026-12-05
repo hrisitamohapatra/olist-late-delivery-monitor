@@ -486,6 +486,113 @@ than smoothed over.
 
 ---
 
+## 13. Stage 4: the API
+
+### The request schema carries no identifier, by construction
+
+`PredictRequest` has no `order_id`, `customer_id` or `seller_id` field, and
+`extra="forbid"` means one cannot be smuggled in. This is the strongest
+version of the privacy rule available: the API does not refuse to log an
+identifier, it is incapable of receiving one. `app/logging_config.py` still
+redacts the forbidden keys on every record, because "it cannot happen" stops
+being true the first time somebody adds a field.
+
+### What the API asks for, and what it computes
+
+The caller sends 19 facts that are knowable at purchase time. The schema then
+derives 7 more with `@computed_field` - `promised_days`,
+`shipping_limit_gap_days`, `product_volume_cm3`, `freight_ratio`,
+`purchase_hour`, `purchase_weekday`, `purchase_month` - and `to_feature_row()`
+assembles the 23 columns the model expects, in the order it expects.
+
+Deriving them server-side rather than asking for them is deliberate. These are
+the features most likely to be computed inconsistently by a caller, and
+`promised_days` in particular is the model's second-strongest signal; a client
+that computed it in whole days while training used fractional days would
+quietly shift every prediction.
+
+### Two features are optional, for a reason that is not convenience
+
+`distance_km` and the two seller-history fields default to `None`:
+
+* **`distance_km`** needs the zip-prefix to latitude/longitude table. Shipping
+  that table with the API would mean committing zip-level records from the
+  Olist dataset, which section 8 forbids. So the API accepts the distance if
+  the caller can compute it and imputes it otherwise.
+* **`seller_past_order_count` / `seller_past_late_rate`** need a store of the
+  seller's prior deliveries as of the purchase date. The API holds no such
+  store, and inventing one would be exactly the point-in-time leak that
+  `src/seller_history.py` exists to prevent.
+
+Both are imputed by the pipeline's median imputer, which is honest about what
+it is: a prediction made with less information, not a prediction made with
+pretend information.
+
+### Four cross-field validators
+
+Single-field bounds cannot catch an internally impossible order. These can:
+
+1. the promised delivery date must be after the purchase (a promise in the
+   past is a data error, and `promised_days` would go negative);
+2. the shipping limit must not precede the purchase;
+3. sellers cannot outnumber items;
+4. a seller with no history cannot have a late rate, and a seller with history
+   must have one.
+
+Each returns a 422 naming the field, not a 500 and not a silent prediction on
+nonsense.
+
+### The caveats travel with the prediction
+
+Every `/predict` response carries four strings saying that the costs behind
+the threshold are assumed, that at those costs the model saves under 1%
+against flagging nothing, that the probabilities are calibrated on periods
+averaging about 9% late, and that this is a non-commercial educational
+project. Putting that in the response body rather than only in the README
+means a caller who never reads the documentation still learns it.
+
+### A missing model artifact does not stop the API from starting
+
+`ModelService.load` returns an unloaded service instead of raising. The API
+boots, `/health` reports `model_loaded: false`, and the monitoring endpoints
+keep serving. An API that refuses to start tells an operator nothing; one that
+starts and names its own fault tells them exactly what to fix.
+
+### The monitoring endpoints serve files, not computations
+
+Drift and rolling performance are produced offline by Stage 5 and committed as
+small aggregate JSON. The API hands them over. That keeps pandas out of the
+request path and, more importantly, means the dashboard shows the numbers that
+were reviewed and committed rather than numbers recomputed on the fly.
+
+A file that has not been generated yet is answered with **503 naming the
+command that produces it**, not 404 and not an empty object. An empty drift
+object would be read as "no drift", which is a different and much worse claim
+than "not measured yet". `assert_aggregate_only` additionally refuses to serve
+any payload containing an identifier key, since these endpoints feed a
+browser.
+
+### FastAPI telemetry is switched off explicitly
+
+FastAPI 0.165 installs OpenTelemetry instrumentation by default. It exports
+nothing unless OTLP environment variables or `FASTAPI_OTEL_AUTO_CONFIGURE` are
+set, so the default configuration sends nothing off the machine - this was
+checked in the installed source, not assumed. It is still disabled by
+`telemetry={"tracing": False, "metrics": False, "logs": False}`, because the
+`logs` channel records validation failures including exception messages, which
+is a second path for request data that the redaction in
+`app/logging_config.py` would not cover.
+
+### No authentication
+
+There is nothing to protect and nothing to mutate: every endpoint is a read,
+the service keeps no state between requests, it binds to 127.0.0.1 only, CORS
+allows exactly one origin, and it is not deployed. Adding a token here would
+be security theatre, and the Stage 8 docs say so rather than implying the
+service is hardened.
+
+---
+
 ## Revisions
 
 | Date | Stage | Decision changed | Why |

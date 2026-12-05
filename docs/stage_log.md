@@ -251,3 +251,72 @@ the "drop month" candidates were dropping a column that was already gone. The
 ablation had measured nothing. Fixed with `apply_selection_exclusions=False`.
 
 ---
+
+## Stage 4 - API (2026-12-05)
+
+### What was built
+
+A FastAPI service in five small modules, so that no single file has to be
+trusted on reading:
+
+* `app/schemas.py` - the request and response contracts. 19 purchase-time
+  inputs, 7 features derived server-side, 4 cross-field validators, and no
+  identifier field anywhere.
+* `app/logging_config.py` - one line of JSON per event, with the six
+  row-level identifier keys redacted on every record.
+* `app/model_service.py` - loads the joblib artifact once at startup, scores
+  a request, and ranks the top reasons by absolute SHAP contribution.
+* `app/monitoring_store.py` - serves the committed aggregate JSON from
+  `monitoring/outputs/`, caches on (mtime, size), and refuses any payload
+  containing an identifier key.
+* `app/main.py` - six routes, one CORS origin, four exception handlers.
+
+Routes: `GET /health`, `POST /predict`, `GET /model/metrics`,
+`GET /monitoring/drift`, `GET /monitoring/performance`,
+`GET /monitoring/outputs`.
+
+### Test results (real run)
+
+`pytest -q` - **287 passed, 0 failed, in 10.05s**, 54 of them new in
+`tests/test_api.py`. Two warnings remain and both come from inside installed
+libraries (FastAPI importing a deprecated OpenTelemetry module; Starlette's
+TestClient suggesting `httpx2`). The 26 warnings this project was raising
+itself are gone.
+
+### Live run against uvicorn on 127.0.0.1:8000 (real numbers)
+
+| Call | Result |
+|---|---|
+| `GET /health` | 200, `model_loaded: true`, threshold 0.3374375203364963, 23 features |
+| `POST /predict` (documented example order) | 200, `late_probability` 0.287092, `flagged` false |
+| `GET /model/metrics` | 200, 22,704 bytes, 12 top-level keys |
+| `GET /monitoring/outputs` | 200, model_metrics available, drift and performance not yet |
+| `GET /monitoring/drift` | 503 naming `python -m monitoring.replay` |
+| `POST /predict` with two bad fields | 422 listing all 13 field failures |
+| `OPTIONS /predict` from `http://localhost:5173` | 200, origin echoed |
+| `OPTIONS /predict` from `http://evil.example` | 400, no CORS header |
+
+The top reasons for the example order were `customer_state` (RJ, +1.195),
+`promised_days` (20.35 days, +0.339), `seller_state` (SP, +0.254),
+`distance_km` (357 km, -0.216) and `n_items` (2, -0.144). The promise being
+shorter than the training average pushes risk up; the moderate distance pulls
+it down.
+
+### Two deliberate gaps
+
+`distance_km` and the seller-history features are optional and imputed when
+absent. The API cannot compute them without shipping zip-level Olist records
+(forbidden by the licence rules) or a point-in-time seller store (which would
+be the exact leak `src/seller_history.py` prevents). A prediction made with
+less information is preferable to one made with invented information.
+
+### FastAPI telemetry
+
+FastAPI 0.165 installs OpenTelemetry instrumentation by default. Reading the
+installed source confirmed it exports nothing unless OTLP environment
+variables or `FASTAPI_OTEL_AUTO_CONFIGURE=true` are set, so nothing was
+leaving the process. It is disabled explicitly anyway, because its `logs`
+channel records validation failures including exception text, which the
+redaction in `app/logging_config.py` does not cover.
+
+---
