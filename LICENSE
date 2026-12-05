@@ -1,0 +1,96 @@
+Copyright (c) 2026 the author of this repository.
+
+This repository is licensed under
+
+    Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
+    (CC BY-NC-SA 4.0)
+
+The authoritative, legally binding text of that licence is published by
+Creative Commons and is NOT reproduced here, so that this file cannot drift
+from it or misquote it. Read it at:
+
+    https://creativecommons.org/licenses/by-nc-sa/4.0/
+    https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode
+
+-------------------------------------------------------------------------
+WHY THIS LICENCE, AND NOT A PERMISSIVE ONE
+-------------------------------------------------------------------------
+
+This is a personal portfolio project built for learning. It is not a
+product, it is not maintained for anyone else's use, and it is not offered
+for commercial use by anybody.
+
+It is also built on data that is itself licensed CC BY-NC-SA 4.0: the
+Brazilian E-Commerce Public Dataset by Olist. That licence is NonCommercial
+and ShareAlike, and those two conditions follow the work downstream.
+
+A permissive licence such as MIT would therefore have been the wrong choice,
+and not merely a loose one. MIT grants commercial use. The trained model in
+`models/`, the monitoring outputs in `monitoring/outputs/` and the figures
+throughout `docs/` are all derived from NonCommercial data, so offering them
+under MIT would be granting a permission that is not the author's to give.
+Matching the data's own licence keeps the whole repository consistent and
+leaves no component whose terms are unclear.
+
+Creative Commons advises against using CC licences for software, because
+they do not address patents, linking or distribution of compiled artifacts.
+That advice is noted and accepted. It is outweighed here by the need for one
+coherent set of terms across code, model and documentation - and by the fact
+that nothing in this repository is intended for reuse in software that
+anyone ships.
+
+-------------------------------------------------------------------------
+WHAT THE LICENCE COVERS, COMPONENT BY COMPONENT
+-------------------------------------------------------------------------
+
+CC BY-NC-SA 4.0, as above:
+
+  - the source code in src/, app/, monitoring/, tests/ and frontend/
+  - the trained model artifact in models/
+  - the aggregate monitoring outputs in monitoring/outputs/
+  - the documentation, screenshots and figures in docs/
+  - this README and the other Markdown files
+
+Not covered, because it is not here:
+
+  - the Olist dataset itself. No row of it is included in this repository.
+    `data/` is gitignored and the CSV files must be downloaded separately
+    from Kaggle by each user, under Olist's own licence terms.
+
+Third-party dependencies keep their own licences. They are listed in
+requirements.txt, requirements-api.txt and frontend/package.json, and
+nothing here modifies or supersedes them.
+
+-------------------------------------------------------------------------
+WHAT THIS MEANS IN PLAIN WORDS
+-------------------------------------------------------------------------
+
+You MAY:
+  - read, run, copy, fork and modify any of it
+  - use it to learn from, teach from, or cite in academic work
+  - share it and share your changes
+
+You MUST:
+  - give attribution, naming this project and the Olist dataset
+  - state what you changed
+  - license anything you build from it under CC BY-NC-SA 4.0 as well
+    (that is the ShareAlike condition)
+
+You MAY NOT:
+  - use it for commercial purposes - which includes a business using it
+    internally, selling it, or building a paid product or service on it
+  - add legal or technical restrictions that stop others doing what the
+    licence allows
+
+-------------------------------------------------------------------------
+NO WARRANTY
+-------------------------------------------------------------------------
+
+Provided as-is, without warranty of any kind, to the fullest extent allowed
+by law. See the licence text for the formal disclaimer.
+
+This is explicitly not fit for any real logistics, commercial or
+customer-facing decision. On its own test window the model does not beat
+simply flagging nothing, at the costs the project assumes - a fact stated in
+the README, in the model card, and in the API's response to every single
+prediction. Do not deploy it. Nothing here has ever been deployed.

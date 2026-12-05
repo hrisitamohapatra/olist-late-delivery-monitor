@@ -558,7 +558,7 @@ Everything that could be checked without Docker was: the import graph of
 (pandas, numpy, scipy, scikit-learn, joblib, lightgbm, fastapi, uvicorn,
 pydantic and the standard library), the paths the Dockerfile copies match
 what `src/config.py` computes from `PROJECT_ROOT`, and the model plus the
-three monitoring JSON files total 161 KB, so the image is self-contained
+three monitoring JSON files total 162 KB, so the image is self-contained
 with no volume and no download at startup.
 
 ### Two deprecation warnings, left alone
@@ -569,5 +569,147 @@ with no volume and no download at startup.
 Fixing the second would mean changing a pinned dependency, which needs
 approval and gains nothing today - recorded here so it is a known quantity
 rather than a surprise later.
+
+---
+
+## Stage 8 - Documentation (2026-12-05)
+
+### What was written
+
+* `README.md` - rewritten from the Stage 1 placeholder. Leads with the result
+  and with the fact that the model loses to doing nothing at the assumed
+  costs; four screenshots; run instructions for the API, the dashboard and
+  the container; the full CC BY-NC-SA 4.0 attribution block
+* `docs/model_card.md` - 11 sections, every figure sourced
+* `tests/test_docs.py` - 59 tests asserting the documents match the artifacts
+
+### Test results (real run)
+
+* `pytest -q` - **440 passed, 2 warnings, 10.77s** (381 before; the 59 new
+  ones are `test_docs.py`)
+* mutation check: one README figure changed to a wrong value made
+  `TestHeadlineMetrics::test_test_pr_auc` fail and nothing else; the file was
+  then restored byte-for-byte
+* pre-copy scan - 94 files, nothing found
+
+### Numbers the README now carries, and where each comes from
+
+All from `monitoring/outputs/`, none typed from memory:
+
+| Figure | Value | Source |
+|---|---|---|
+| Test PR-AUC | 0.06938 (0.05430-0.09377) | `model_metrics.json` |
+| Test lift over no-skill | 3.05x | same |
+| Beats flagging nothing | **false**, 1,620 worse | same |
+| Saving at the assumed 4:1 | 0.97% | same |
+| Saving at 10:1 | 21.08% | same |
+| Selection | mean lift 1.956 vs 1.877, 4 of 5 folds | same |
+| promised_days mean, train to 2018-08 | 24.68 -> 15.19 days | `drift.json` |
+| promised_days PSI, 2018-08 | 1.4464 | same |
+| Score PSI, 2018-08 | 0.5772 | same |
+| Lift, 2018-04 to 2018-08 | 3.13x -> 1.23x | `performance.json` |
+| Verdicts | recalibrate x4, retrain in 2018-08 | same |
+| Labels known within 30 days | 98.13% | same |
+| Synthetic batch | 7 major features, max PSI 5.036 | `drift.json` |
+
+### The new tests caught the new README
+
+The run instructions said "all 381 pass". That was true when the README was
+drafted and false by the time `test_docs.py` existed, which is precisely the
+decay the file was written to stop - so the count became self-checking rather
+than merely corrected. `test_readme_quotes_the_real_python_test_count` reads
+the collected count from the pytest session and asserts the README quotes it,
+skipping on a partial run. The suite is **440**.
+
+### The same mistake, twice, and the second half of it
+
+The mutation check corrupted the README in two ways, and only one was found
+at the time.
+
+`Get-Content -Raw` on Windows PowerShell 5.1 assumes the ANSI code page when
+a file has no BOM, and `Set-Content -Encoding utf8` writes one. So the round
+trip (a) added a BOM and stripped the trailing newline, and (b) read the
+three UTF-8 bytes of each `->` arrow as three Windows-1252 characters and
+wrote them back as nine bytes. The BOM was spotted because a failing
+assertion printed the file. The mangled arrows were not, and survived into
+the finished README - two lines of visible gibberish in the most-read
+document in the repository.
+
+The restore check could not catch either: it compared the corrupted read
+against itself. Nor could any of the other 49 tests, because every figure
+they assert is ASCII and all of them passed against a visibly broken file.
+
+Found on a read-through of the finished README. `TestEncoding` now asserts,
+for the README, the model card and the screenshot sheet: no double-encoded
+sequences, no BOM, and a trailing newline. The README is now pure ASCII.
+
+The lesson is narrower than "be careful": a verification step is code too,
+and this one had no test. The check that was supposed to prove the file
+survived was the thing that broke it.
+
+### A mistake made and corrected in this stage
+
+The mutation check was run with PowerShell's `Set-Content -Encoding utf8`,
+which on Windows PowerShell 5.1 writes UTF-8 **with** a byte-order mark. The
+README came back from the round trip byte-identical in content but with a BOM
+prepended and its trailing newline removed - and the comparison used to
+confirm the restore could not see either, because `Get-Content -Raw` strips
+the BOM on read.
+
+It was caught only because the failing assertion printed the file's contents
+and the `\ufeff` was visible in the message. Both were fixed by rewriting the
+file through `System.IO.File.WriteAllText` with `UTF8Encoding($false)`.
+
+Worth recording because the verification step was the thing that introduced
+the defect, and the check that was supposed to confirm the restore was blind
+to exactly the kind of damage it caused.
+
+### Stage 8 closes the build
+
+Eight stages, all handed off and reviewed. Final state:
+
+* **440 Python tests**, **101 frontend tests**
+* 3 CI jobs: Python, frontend on Node 22.12 and 26, container build-run-check
+* No Olist row committed anywhere; every fixture synthetic; everything under
+  `monitoring/outputs/` and `docs/` aggregate-only
+* Containerized with CI. Not deployed, and the README does not say otherwise.
+
+---
+
+## Stage 8a - Licence (2026-12-05)
+
+### What was added
+
+* `LICENSE` - CC BY-NC-SA 4.0 by name and URL, with a component-by-component
+  breakdown, the reasoning against a permissive licence, a plain-words
+  may/must/may-not summary, and a no-warranty notice
+* `README.md` - a "Licence, and what this project is for" section placed
+  immediately before the closing author note, stating plainly that this is a
+  personal portfolio project not available for commercial use
+* `docs/model_card.md` - section 11 extended to cover the repository, not
+  only the data
+* `tests/test_docs.py` - `TestRepositoryLicence`, 10 tests
+
+### The choice
+
+CC BY-NC-SA 4.0 across the whole repository, matching the dataset. MIT was
+rejected: it grants commercial use, and the model artifact, the monitoring
+outputs and the documentation figures are all derived from NonCommercial
+data, so that permission is not the author's to give.
+
+The split option - MIT for code, CC for artifacts - was also rejected,
+because the boundary is genuinely unclear (is a feature module that encodes
+decisions taken by looking at the data a derivative of it?) and a reader
+should not have to adjudicate that to know what they may do.
+
+The full legal text is referenced by URL rather than transcribed. A licence
+that drifts from the real one by a clause is worse than a link.
+
+### Test results (real run)
+
+* `pytest -q` - **453 passed, 2 warnings, 10.85s** (440 before; 13 new -
+  10 licence tests plus 3 more from adding LICENSE to the encoding sweep)
+* the count test failed first, as designed, and was resolved by correcting
+  the README rather than by relaxing the assertion
 
 ---

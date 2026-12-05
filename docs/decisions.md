@@ -969,6 +969,158 @@ seeing; it is not worth gating on.
 
 ---
 
+## 17. Stage 8: documentation
+
+### The README's numbers are tested
+
+The project rule is that every figure in the README comes from a real run.
+A rule like that decays silently: someone retrains, a metric moves, and the
+README goes on quoting the old number forever because nothing checks it. The
+rule was only ever as strong as somebody remembering it.
+
+`tests/test_docs.py` makes it a build failure instead. Fifty-nine tests read
+each headline figure out of the committed JSON, format it the way the
+document formats it, and assert the literal string is present: test PR-AUC
+and its interval, every split size and late rate, the cost-ratio table, the
+per-batch PSI and lift and verdicts, the label-coverage claim, the selection
+lifts, the SHAP shares.
+
+Three of them guard claims rather than numbers:
+
+* `test_the_readme_admits_it_loses_to_doing_nothing` fails if
+  `beats_trivial_strategy` ever becomes true while the README still says it
+  is false. A model that quietly got better and a README that quietly got
+  wrong are the same bug.
+* `test_the_two_views_agreed` recomputes that on-duty and hindsight verdicts
+  match in every batch, because the README says they did.
+* `test_the_geography_share_claim` re-adds `seller_state` and
+  `customer_state` rather than trusting the 32% written in the prose.
+
+The file then caught the README while the ink was still wet. The run
+instructions said "all 381 pass", which had been true an hour earlier and was
+false the moment `test_docs.py` itself was added. Rather than just correct it,
+the count became self-checking: `test_readme_quotes_the_real_python_test_count`
+reads `request.session.testscollected` and asserts the README quotes it. It
+skips on a partial run, because `pytest tests/test_docs.py` collects fifty-nine
+tests and failing on that would be noise. The number is now 440, and it cannot
+go stale without the build saying so.
+
+Two assertions were weakened by accident on the first pass - `str(23)` and
+`str(7)` appear in a dozen unrelated places, so they could not fail. Both
+were anchored to a phrase instead. An assertion that cannot fail is not a
+test, and in a file whose whole purpose is to catch staleness it is worse
+than nothing.
+
+The harness was then checked by mutation: one README figure was changed to a
+wrong value, the suite failed on exactly that assertion, and the file was
+restored.
+
+### The README leads with the unflattering number
+
+The headline table ends with "Beats flagging nothing, at the assumed costs?
+**No**", and the paragraph under it gives the size of the loss: 7,200 against
+5,580, so 1,620 worse than doing nothing.
+
+Burying that under the PR-AUC would have been the normal thing to do and
+would have made every other number untrustworthy by association. It is also
+the most interesting fact about the project, because it is what motivates the
+cost-ratio sensitivity table - the model is worth nothing at 4:1 and worth
+21% at 10:1, and a single expected-cost figure would have concealed that the
+answer depends entirely on an assumption nobody has measured.
+
+The same honesty is why the limitations section says the label-delay
+machinery **changed no verdict** in this replay. It is correct, tested, and
+it earned nothing here.
+
+### Screenshots are committed, and they are aggregate-only
+
+Four images carry the argument in the README; fifteen are in `docs/images/`
+with a caption sheet at `docs/screenshots.md`. Every number visible in them
+is an aggregate, and no identifier appears because the API's response schemas
+define none.
+
+The one thing that needed checking rather than assuming: the pre-filled order
+in two of the screenshots shows zip prefixes and states, which looks exactly
+like a redistributed dataset row. It is invented. `app/schemas.py` now says so
+at the point of definition, because that order appears in the OpenAPI schema,
+in the dashboard form, in the CI fixture and in committed images - four
+places, and the question "is this real data?" should be answerable from the
+one that defines it.
+
+### What the model card carries that the README does not
+
+The README is an argument; the model card is a record. It holds the full
+confidence intervals, the operating point at the chosen threshold (57 true
+positives, 552 false positives, 222 missed), the complete exclusion
+accounting, the fairness discussion, and the reproduction commands.
+
+Section 9 is the one that matters most and is easiest to skip. The two
+strongest features are `seller_state` and `customer_state`, 32% of the
+model's weight between them. The model is substantially learning that some
+regions are harder to deliver to. That is true, and it means the model will
+be systematically more pessimistic about remote and poorer areas. Used to
+warn customers earlier, that is useful; used to rank or restrict service, it
+would penalise people for where they live. Writing that down is part of the
+work, not an appendix to it.
+
+---
+
+## 18. The repository licence
+
+### CC BY-NC-SA 4.0, not MIT, and the reason is not caution
+
+The obvious choice for a portfolio repository is MIT: short, permissive,
+what reviewers expect. It would have been wrong here, and wrong in a
+specific way rather than merely loose.
+
+MIT grants commercial use. The Olist dataset is CC BY-NC-SA 4.0, whose
+**NonCommercial** and **ShareAlike** conditions follow the work downstream -
+and the trained model in `models/`, the aggregate outputs in
+`monitoring/outputs/` and every figure in `docs/` are derived from that
+data. Offering those under MIT would be granting a permission that is not
+the author's to give.
+
+So the whole repository takes the data's own licence. The alternative - MIT
+for the code and CC BY-NC-SA for the artifacts - is defensible, and was
+rejected because it leaves a reader working out which file falls under
+which term, and the boundary is genuinely unclear. Is a feature-engineering
+module that encodes decisions made by looking at the data a derivative of
+it? One licence across everything needs no answer to that.
+
+Creative Commons advises against CC licences for software: they do not
+address patents, linking, or distribution of compiled artifacts. That advice
+is real and is noted in the LICENSE file rather than quietly ignored. It
+loses to the consistency argument because nothing here is intended for reuse
+inside software anyone ships - this is a project to read and learn from, and
+the licence should say that rather than imply a library.
+
+### The licence text is referenced, not reproduced
+
+`LICENSE` names the licence and links to the canonical text instead of
+pasting seven thousand words of legal prose into the repository. A
+transcription that drifts from the real licence by one clause is worse than
+no transcription at all, and naming a licence by title, version and URL is
+standard practice that courts and tooling both recognise. What the file does
+hold is the part that is specific to this project: which component is
+covered, what the data's status is, and a plain-words summary of may / must
+/ may not.
+
+### Tested, because being wrong here misleads someone
+
+`TestRepositoryLicence` asserts that the LICENSE file exists and names the
+licence and its URL, that the README links it and states the project is
+personal and non-commercial, that no document offers the project under MIT
+or Apache, and that the data block and the project block name the **same**
+licence.
+
+That last one is the real guard. Documentation going stale is normally an
+embarrassment; here it is a reader who believes they may use this
+commercially because a file said so. The project-wide rule that every
+documented claim is asserted somewhere matters more for this page than for
+any metric on it.
+
+---
+
 ## Revisions
 
 | Date | Stage | Decision changed | Why |
@@ -990,5 +1142,9 @@ seeing; it is not worth gating on.
 
 | 2026-12-05 | 7 | Container binds 0.0.0.0 rather than 127.0.0.1 | Inside a container's network namespace, binding loopback makes a published port unreachable. The localhost promise moved to the `docker run -p 127.0.0.1:8000:8000` flag. |
 | 2026-12-05 | 7 | LightGBM kept in the runtime image despite a linear shipped model | joblib cannot unpickle a LightGBM pipeline without the library, and Stage 5's monitoring exists to trigger retrains that might select it. |
+
+| 2026-12-05 | 8 | README figures asserted by tests rather than checked by eye | "Every number comes from a run" decays the moment someone retrains. `tests/test_docs.py` turns it into a build failure. |
+
+| 2026-12-05 | 8 | Repository licensed CC BY-NC-SA 4.0 rather than MIT | The model and outputs derive from NonCommercial data, so a permissive licence would grant a permission the author does not hold. |
 
 Each later change to a decision above is appended here with its reason.
